@@ -1,0 +1,355 @@
+// js/worship.js
+// عبادتي: مواقيت الصلوات الخمس من Aladhan (method=5 = الهيئة المصرية العامة للمساحة)
+// + كاش أسبوع في IndexedDB + حساب فلكي احتياطي على الجهاز لو مفيش نت. مفيش أي وقت ثابت أو تجريبي.
+//
+// الطريقة: المواقيت بتتحسب/بتتجاب بتوقيت المدينة المختارة، وبتتخزن نص "HH:MM" مع اسم المنطقة الزمنية،
+// ووقت الصلاة المطلق بيتحسب من (اليوم + الوقت + المنطقة الزمنية) — عشان العد التنازلي يبقى صح.
+
+import * as db from './db.js';
+import { stableId, today, addDays, parseYMD } from './util.js';
+import { save, saveMany } from './rows.js';
+import { getPref, setPref } from './prefs.js';
+import { computeTimes, zonedTimeToDate } from './prayer-calc.js';
+
+const CACHE = 'prayer_cache';
+const LOG = 'worship_logs';
+export const METHOD = 5;
+export { computeTimes, zonedTimeToDate };
+
+export const PRAYERS = [
+  { k: 'fajr', n: 'الفجر' },
+  { k: 'dhuhr', n: 'الظهر' },
+  { k: 'asr', n: 'العصر' },
+  { k: 'maghrib', n: 'المغرب' },
+  { k: 'isha', n: 'العشاء' },
+];
+export const prayerName = (k) => (PRAYERS.find((p) => p.k === k) || {}).n || k;
+
+// مدن مصرية بإحداثياتها (مفيش خدمة geocoding عشان مفيش أي اعتماد على شبكة وقت العرض)
+export const CITIES = [
+  { name: 'القاهرة', lat: 30.0444, lon: 31.2357 },
+  { name: 'الجيزة', lat: 30.0131, lon: 31.2089 },
+  { name: 'الإسكندرية', lat: 31.2001, lon: 29.9187 },
+  { name: 'بورسعيد', lat: 31.2653, lon: 32.3019 },
+  { name: 'السويس', lat: 29.9668, lon: 32.5498 },
+  { name: 'دمياط', lat: 31.4165, lon: 31.8133 },
+  { name: 'المنصورة', lat: 31.0409, lon: 31.3785 },
+  { name: 'الزقازيق', lat: 30.5877, lon: 31.502 },
+  { name: 'أبو كبير', lat: 30.7253, lon: 31.6703 },
+  { name: 'بلبيس', lat: 30.4192, lon: 31.5731 },
+  { name: 'منيا القمح', lat: 30.5194, lon: 31.3472 },
+  { name: 'بنها', lat: 30.4667, lon: 31.1833 },
+  { name: 'كفر الشيخ', lat: 31.1107, lon: 30.9388 },
+  { name: 'طنطا', lat: 30.7865, lon: 31.0004 },
+  { name: 'شبين الكوم', lat: 30.5503, lon: 31.009 },
+  { name: 'دمنهور', lat: 31.0341, lon: 30.4682 },
+  { name: 'الإسماعيلية', lat: 30.5965, lon: 32.2715 },
+  { name: 'الفيوم', lat: 29.3084, lon: 30.8428 },
+  { name: 'بني سويف', lat: 29.0661, lon: 31.0994 },
+  { name: 'المنيا', lat: 28.1099, lon: 30.7503 },
+  { name: 'أسيوط', lat: 27.1809, lon: 31.1837 },
+  { name: 'سوهاج', lat: 26.5591, lon: 31.6957 },
+  { name: 'قنا', lat: 26.1551, lon: 32.716 },
+  { name: 'الأقصر', lat: 25.6872, lon: 32.6396 },
+  { name: 'أسوان', lat: 24.0889, lon: 32.8998 },
+  { name: 'الغردقة', lat: 27.2579, lon: 33.8116 },
+  { name: 'مرسى مطروح', lat: 31.3543, lon: 27.2373 },
+  { name: 'العريش', lat: 31.1316, lon: 33.7984 },
+  { name: 'شرم الشيخ', lat: 27.9158, lon: 34.33 },
+  { name: 'الخارجة', lat: 25.439, lon: 30.5586 },
+  { name: '6 أكتوبر', lat: 29.9285, lon: 30.9188 },
+  { name: 'العاشر من رمضان', lat: 30.2967, lon: 31.7467 },
+];
+
+// ---------- الموقع ----------
+export async function getLocation() {
+  const v = await getPref('worship_location', null);
+  if (!v || typeof v !== 'object' || !Number.isFinite(v.lat) || !Number.isFinite(v.lon)) return null;
+  return v;
+}
+
+export async function setLocation(loc) {
+  if (!loc || !Number.isFinite(loc.lat) || !Number.isFinite(loc.lon)) throw new Error('إحداثيات غير صحيحة.');
+  const clean = {
+    label: String(loc.label || '').slice(0, 60) || 'موقعي',
+    lat: Number(loc.lat),
+    lon: Number(loc.lon),
+    tz: String(loc.tz || 'Africa/Cairo'),
+    kind: loc.kind === 'gps' ? 'gps' : 'city',
+  };
+  clean.key = `${clean.lat.toFixed(3)}_${clean.lon.toFixed(3)}`;
+  await setPref('worship_location', clean);
+  cache.clear();
+  return clean;
+}
+
+export function cityLocation(city) {
+  return { label: city.name, lat: city.lat, lon: city.lon, tz: 'Africa/Cairo', kind: 'city', key: `${city.lat.toFixed(3)}_${city.lon.toFixed(3)}` };
+}
+
+export function geolocate() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) { reject(new Error('المتصفح ده مابيدعمش تحديد الموقع. اختار مدينتك من القايمة.')); return; }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({
+        label: 'موقعي',
+        lat: pos.coords.latitude,
+        lon: pos.coords.longitude,
+        tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Cairo',
+        kind: 'gps',
+      }),
+      (err) => reject(new Error(err && err.code === 1
+        ? 'رفضت إذن الموقع. اسمح للموقع من إعدادات المتصفح، أو اختار مدينتك من القايمة.'
+        : 'ماعرفتش أجيب موقعك. اختار مدينتك من القايمة.')),
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 },
+    );
+  });
+}
+
+// ---------- الكاش ----------
+const cache = new Map(); // day -> row (في الذاكرة، عشان الإشعارات تقرا من غير شبكة)
+const CACHE_DAYS_BACK = 7;
+
+async function putCache(rows) {
+  if (!rows.length) return;
+  await db.tx([CACHE], 'readwrite', (s) => { for (const r of rows) s[CACHE].put(r); });
+  for (const r of rows) cache.set(r.day, r);
+}
+
+function parseTimings(t) {
+  const clean = (v) => String(v || '').split(' ')[0];
+  return {
+    fajr: clean(t.Fajr), sunrise: clean(t.Sunrise), dhuhr: clean(t.Dhuhr),
+    asr: clean(t.Asr), maghrib: clean(t.Maghrib), isha: clean(t.Isha),
+  };
+}
+
+async function fetchMonth(year, month, loc) {
+  const url = `https://api.aladhan.com/v1/calendar/${year}/${month}?latitude=${encodeURIComponent(loc.lat)}&longitude=${encodeURIComponent(loc.lon)}&method=${METHOD}`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 9000);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal, cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const j = await res.json();
+    if (!j || !Array.isArray(j.data) || !j.data.length) throw new Error('رد غير متوقع من الخدمة');
+    const now = new Date().toISOString();
+    const rows = [];
+    for (const row of j.data) {
+      const g = row && row.date && row.date.gregorian && row.date.gregorian.date; // DD-MM-YYYY
+      const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(g || '');
+      if (!m) continue;
+      const day = `${m[3]}-${m[2]}-${m[1]}`;
+      rows.push({
+        day, city_key: loc.key, method: METHOD, lat: loc.lat, lon: loc.lon, tz: loc.tz,
+        times: parseTimings(row.timings || {}), source: 'api', fetched_at: now,
+      });
+    }
+    if (!rows.length) throw new Error('مفيش مواقيت في الرد');
+    return rows;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const STALE_MS = 7 * 86400e3;
+
+// بيتأكد إن أيام محددة موجودة في الكاش (وبيحدّثها لو أقدم من أسبوع أو المدينة اتغيرت)
+export async function ensureDays(days) {
+  const loc = await getLocation();
+  if (!loc) return { loc: null, rows: new Map() };
+  const all = await db.all(CACHE);
+  const map = new Map();
+  const staleKeys = [];
+  for (const r of all) {
+    if (r.city_key !== loc.key) { staleKeys.push(r.day); continue; }
+    map.set(r.day, r);
+  }
+  for (const [d, r] of map) cache.set(d, r);
+  const now = Date.now();
+  const need = days.filter((d) => {
+    const r = map.get(d);
+    if (!r) return true;
+    const t = Date.parse(r.fetched_at || '');
+    return !Number.isFinite(t) || now - t > STALE_MS;
+  });
+  const months = [...new Set(need.map((d) => d.slice(0, 7)))];
+  for (const ym of months) {
+    const [y, m] = ym.split('-').map(Number);
+    let rows = null;
+    try {
+      rows = await fetchMonth(y, m, loc);
+    } catch {
+      rows = [];
+      for (const d of need.filter((x) => x.startsWith(ym))) {
+        const times = computeTimes(d, loc.lat, loc.lon, loc.tz);
+        if (times) {
+          rows.push({
+            day: d, city_key: loc.key, method: METHOD, lat: loc.lat, lon: loc.lon, tz: loc.tz,
+            times, source: 'calc', fetched_at: new Date().toISOString(),
+          });
+        }
+      }
+    }
+    if (rows.length) await putCache(rows);
+    for (const r of rows) map.set(r.day, r);
+  }
+  // تنضيف: أيام أقدم من أسبوع، وأيام مدينة تانية
+  const cutoff = addDays(today(), -CACHE_DAYS_BACK);
+  const dead = all.filter((r) => r.day < cutoff || r.city_key !== loc.key).map((r) => r.day);
+  if (dead.length) await db.tx([CACHE], 'readwrite', (s) => { for (const d of dead) s[CACHE].delete(d); });
+  return { loc, rows: map };
+}
+
+// ---------- حالة اليوم ----------
+export const DEFAULT_ALERTS = { fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true };
+
+export async function getAlerts() {
+  const v = await getPref('prayer_alerts', null);
+  return { ...DEFAULT_ALERTS, ...(v && typeof v === 'object' ? v : {}) };
+}
+
+export async function setAlerts(v) {
+  return setPref('prayer_alerts', { ...DEFAULT_ALERTS, ...v });
+}
+
+export async function toggleAlert(kind, on) {
+  const a = await getAlerts();
+  a[kind] = !!on;
+  await setAlerts(a);
+  return a;
+}
+
+export async function status() {
+  const t = today();
+  const tomorrow = addDays(t, 1);
+  const { loc, rows } = await ensureDays([addDays(t, -1), t, tomorrow]);
+  if (!loc) return { loc: null, alerts: await getAlerts(), logs: {}, week: await weekMatrix(), times: null };
+  const todayRow = rows.get(t) || null;
+  const tomorrowRow = rows.get(tomorrow) || null;
+  const times = todayRow ? todayRow.times : null;
+  const alerts = await getAlerts();
+  const logs = await dayLogs(t);
+  let next = null;
+  const now = Date.now();
+  const push = (day, timesObj) => {
+    if (!timesObj) return;
+    for (const p of PRAYERS) {
+      const hhmm = timesObj[p.k];
+      if (!hhmm) continue;
+      const at = zonedTimeToDate(day, hhmm, loc.tz);
+      if (at && at.getTime() > now) { next = { kind: p.k, name: p.n, at, day, time: hhmm }; return; }
+    }
+  };
+  push(t, times);
+  if (!next) push(tomorrow, tomorrowRow ? tomorrowRow.times : null);
+  return {
+    loc, times, source: todayRow ? todayRow.source : null, fetched_at: todayRow ? todayRow.fetched_at : null,
+    tomorrowTimes: tomorrowRow ? tomorrowRow.times : null, next, alerts, logs,
+    week: await weekMatrix(),
+  };
+}
+
+// ---------- متابعة الأداء ----------
+const idOfLog = (day, kind) => stableId(`worship:${day}:${kind}`);
+
+export async function dayLogs(day) {
+  const all = await db.all(LOG);
+  const out = {};
+  for (const r of all) if (!r.deleted && r.day === day) out[r.kind] = r.value;
+  return out;
+}
+
+export async function setLog(kind, value, day = today()) {
+  const id = await idOfLog(day, kind);
+  const prev = await db.get(LOG, id);
+  const v = Math.max(0, Math.min(1000, Math.trunc(Number(value) || 0)));
+  if (prev && !prev.deleted && prev.value === v) return prev;
+  return save(LOG, { ...(prev || {}), id, day, kind, value: v, deleted: false }, prev && !prev.deleted ? prev : prev || null);
+}
+
+export async function toggleLog(kind, day = today()) {
+  const logs = await dayLogs(day);
+  const next = logs[kind] ? 0 : 1;
+  await setLog(kind, next, day);
+  return next;
+}
+
+// آخر ٧ أيام: كل يوم فيه الخمس صلوات
+export async function weekMatrix(days = 7) {
+  const t = today();
+  const all = (await db.all(LOG)).filter((r) => !r.deleted);
+  const byDay = new Map();
+  for (const r of all) {
+    if (!byDay.has(r.day)) byDay.set(r.day, {});
+    byDay.get(r.day)[r.kind] = r.value;
+  }
+  const out = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const d = addDays(t, -i);
+    const logs = byDay.get(d) || {};
+    const cells = PRAYERS.map((p) => ({ k: p.k, n: p.n, on: !!logs[p.k] }));
+    out.push({ day: d, cells, count: cells.filter((c) => c.on).length });
+  }
+  return out;
+}
+
+// ---------- مصدر الإشعارات ----------
+// بيقرا من الكاش بس (مفيش شبكة في الخلفية)
+export async function alertList() {
+  const loc = await getLocation();
+  if (!loc) return [];
+  const alerts = await getAlerts();
+  const out = [];
+  for (const [day, row] of cache) {
+    if (row.city_key !== loc.key) continue;
+    for (const p of PRAYERS) {
+      if (!alerts[p.k]) continue;
+      const hhmm = row.times && row.times[p.k];
+      if (!hhmm) continue;
+      const at = zonedTimeToDate(day, hhmm, loc.tz);
+      if (!at) continue;
+      out.push({
+        key: `prayer:${day}:${p.k}`,
+        title: `حان وقت صلاة ${p.n}`,
+        body: `${hhmm} — ${loc.label}`,
+        at: at.getTime(),
+        url: './#worship',
+      });
+    }
+  }
+  return out;
+}
+
+export async function refresh(force = false) {
+  if (force) {
+    const loc = await getLocation();
+    if (!loc) return null;
+    const t = today();
+    const rows = [];
+    for (const ym of [t.slice(0, 7), addDays(t, 31).slice(0, 7)]) {
+      const [y, m] = ym.split('-').map(Number);
+      try {
+        const got = await fetchMonth(y, m, loc);
+        rows.push(...got);
+      } catch {
+        for (const d of [t, addDays(t, 1)]) {
+          const times = computeTimes(d, loc.lat, loc.lon, loc.tz);
+          if (times) rows.push({ day: d, city_key: loc.key, method: METHOD, lat: loc.lat, lon: loc.lon, tz: loc.tz, times, source: 'calc', fetched_at: new Date().toISOString() });
+        }
+      }
+    }
+    if (rows.length) await putCache(rows);
+  }
+  return status();
+}
+
+// وقت بصيغة واضحة: أرقام لاتينية + ص/م (الفرق بين ٥ و٠ في الأرقام العربية مش واضح على الشاشة)
+export function fmtTime(hhmm) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(hhmm || '');
+  if (!m) return '';
+  const h = +m[1];
+  const mi = +m[2];
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(mi).padStart(2, '0')} ${h >= 12 ? 'م' : 'ص'}`;
+}

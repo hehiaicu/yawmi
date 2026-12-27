@@ -1,0 +1,59 @@
+// js/schema.js
+// أعمدة كل جدول متزامن — لازم تطابق supabase/schema.sql بالحرف.
+// updated_at و created_at بيتحطوا من السيرفر، فمش بيتبعتوا في الدفع.
+
+const COMMON = ['id', 'user_id', 'client_updated_at', 'deleted', 'device_id'];
+
+export const COLUMNS = {
+  categories: [...COMMON, 'kind', 'name', 'color', 'sort_order'],
+  tasks: [...COMMON, 'title', 'notes', 'category_id', 'parent_id', 'priority', 'due_date', 'recur',
+    'series_id', 'goal_day_id', 'completed_at', 'postponed_count'],
+  goals: [...COMMON, 'title', 'unit', 'target_qty', 'start_date', 'end_date', 'archived'],
+  goal_days: [...COMMON, 'goal_id', 'day', 'planned_qty', 'done_qty', 'is_manual'],
+  transactions: [...COMMON, 'kind', 'amount_piasters', 'category_id', 'occurred_on', 'note'],
+  reminders: [...COMMON, 'title', 'remind_at', 'recur', 'completed_at'],
+  worship_logs: [...COMMON, 'day', 'kind', 'value'],
+  settings: [...COMMON, 'key', 'value'],
+  push_subscriptions: [...COMMON, 'endpoint', 'p256dh', 'auth', 'user_agent'],
+};
+
+// القيم الافتراضية لو عمود ناقص في صف قديم أو مستورد
+export const DEFAULTS = {
+  categories: { color: null, sort_order: 0 },
+  tasks: { notes: '', category_id: null, parent_id: null, priority: 0, due_date: null, recur: null,
+    series_id: null, goal_day_id: null, completed_at: null, postponed_count: 0 },
+  goals: { unit: '', archived: false },
+  goal_days: { planned_qty: 0, done_qty: 0, is_manual: false },
+  transactions: { category_id: null, note: '' },
+  reminders: { recur: null, completed_at: null },
+  worship_logs: { value: 0 },
+  settings: { value: null },
+  push_subscriptions: { user_agent: '' },
+};
+
+export const TABLES = Object.keys(COLUMNS);
+
+// ترتيب الدفع: التصنيفات والأهداف قبل اللي بيشاور عليهم (مش شرط عشان مفيش FK، بس أوضح)
+export const PUSH_ORDER = ['categories', 'goals', 'goal_days', 'tasks', 'transactions', 'reminders',
+  'worship_logs', 'settings', 'push_subscriptions'];
+
+// الصف بالشكل اللي السيرفر مستنيه: نفس الأعمدة بالظبط، والناقص بقيمته الافتراضية
+export function toServerRow(table, row, userId) {
+  const out = {};
+  const def = DEFAULTS[table] || {};
+  for (const c of COLUMNS[table]) {
+    let v = row[c];
+    if (v === undefined) v = c in def ? def[c] : null;
+    out[c] = v;
+  }
+  out.user_id = userId;
+  out.deleted = !!row.deleted;
+  return out;
+}
+
+// تواريخ الأيام من Postgres بترجع 'YYYY-MM-DD' — بنسيبها نص زي ما هي
+export function fromServerRow(table, r) {
+  const row = { ...(DEFAULTS[table] || {}), ...r };
+  row.deleted = !!row.deleted;
+  return row;
+}
