@@ -7,7 +7,7 @@ import * as worship from '../worship.js';
 import * as notify from '../notify.js';
 import { el, today, arNum, debounce, addDays } from '../util.js';
 import { toast, openSheet, sheetHeader, errMsg, busy } from '../ui.js';
-import { cardHead, emptyState } from './common.js';
+import { cardHead, emptyState, openPrayerSheet } from './common.js';
 
 const wfmt = new Intl.DateTimeFormat('ar-EG', { weekday: 'short' });
 const dfmt = new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long' });
@@ -115,15 +115,15 @@ export function mountWorship(root) {
         },
       });
       bell.append(svgBell());
+      const mode = (st.modes && st.modes[p.k]) || null;
       const done = el('button', {
-        type: 'button', class: 'done-toggle' + (st.logs[p.k] ? ' on' : ''), 'aria-pressed': st.logs[p.k] ? 'true' : 'false',
-        'aria-label': 'صليت ' + p.n, title: 'صليت',
-        onclick: async () => {
-          const v = await worship.toggleLog(p.k);
-          toast(v ? `اتسجلت ${p.n} ✓` : `اتشالت ${p.n}`, { kind: v ? 'ok' : undefined });
-          draw();
-        },
-      }, st.logs[p.k] ? '✓' : '');
+        type: 'button',
+        class: 'done-toggle' + (mode ? ' on' : '') + (mode === 'jamaa' ? ' jamaa' : '') + (mode === 'missed' ? ' missed' : ''),
+        'aria-pressed': mode ? 'true' : 'false',
+        'aria-label': `${p.n} — ${mode ? worship.modeName(mode) : 'مش متسجلة'}`,
+        title: 'حالة الصلاة: فرد / جماعة / فاتت',
+        onclick: () => openPrayerSheet(p.k, today(), draw),
+      }, mode === 'jamaa' ? 'ج' : mode === 'alone' ? '✓' : mode === 'missed' ? '—' : '');
       return el('div', { class: 'prayer' + (passed ? ' passed' : '') + (isNext ? ' next' : '') },
         el('span', { class: 'nm', text: p.n }),
         el('span', { class: 'tm', text: hhmm ? worship.fmtTime(hhmm) : '—' }),
@@ -132,7 +132,7 @@ export function mountWorship(root) {
 
     const prayersCard = el('section', { class: 'card' },
       cardHead('صلوات النهارده', 'green'),
-      el('p', { class: 'muted', text: 'الجرس بيشغّل أو يقفل تنبيه الصلاة، و✓ بتسجل إنك صليتها.' }),
+      el('p', { class: 'muted', text: 'الجرس بيشغّل أو يقفل تنبيه الصلاة، والزر الأخير بيسجّل حالتها: فرد · جماعة · فاتت.' }),
       el('div', { class: 'prayer-list' }, rows));
 
     // ---------- متابعة الأسبوع ----------
@@ -143,14 +143,20 @@ export function mountWorship(root) {
       return el('div', { class: 'col' + (d.day === today() ? ' today' : '') },
         el('span', { class: 'd', text: wfmt.format(new Date(p[0], p[1] - 1, p[2])) }),
         ...d.cells.map((c) => el('span', {
-          class: 'cell' + (c.on ? ' on' : ''),
-          title: `${worship.prayerName(c.k)} — ${c.on ? 'اتسجلت' : 'مش متسجلة'}`,
+          class: 'cell' + (c.on ? ' on' : '') + (c.mode === 'jamaa' ? ' jamaa' : '') + (c.mode === 'missed' ? ' missed' : ''),
+          title: `${worship.prayerName(c.k)} — ${c.mode ? worship.modeName(c.mode) : 'مش متسجلة'}`,
         })),
         el('span', { class: 'd', text: arNum(d.count) }));
     }));
     const weekCard = el('section', { class: 'card' },
       cardHead('آخر ٧ أيام', 'sky', el('span', { class: 'badge', text: `${arNum(total)} من ${arNum(max)}` })),
       grid,
+      el('div', { class: 'money-line' },
+        el('span', { class: 'k', text: 'جماعة' }),
+        el('span', { class: 'v', text: `${arNum(st.jamaa.thisWeek)} من ${arNum(st.jamaa.max)}` })),
+      el('p', { class: 'muted', text: st.jamaa.lastWeek
+        ? `الأسبوع اللي فات: ${arNum(st.jamaa.lastWeek)} من ${arNum(st.jamaa.max)} — الفرق ${st.jamaa.thisWeek >= st.jamaa.lastWeek ? '+' : '−'}${arNum(Math.abs(st.jamaa.thisWeek - st.jamaa.lastWeek))}.`
+        : 'الأسبوع اللي فات: مفيش صلاة جماعة متسجلة.' }),
       el('div', { class: 'week-legend' },
         el('span', {}, el('span', { class: 'swatch' }), 'اتسجلت'),
         el('span', {}, el('span', { class: 'swatch off' }), 'مش متسجلة')),
