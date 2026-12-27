@@ -8,6 +8,7 @@ import * as backup from './backup.js';
 import * as goals from './goals.js';
 import * as reminders from './reminders.js';
 import * as worship from './worship.js';
+import * as recurring from './recurring.js';
 import * as notify from './notify.js';
 import { mountHome } from './views/home-view.js';
 import { mountTasks } from './views/tasks-view.js';
@@ -147,8 +148,9 @@ function watchDayChange() {
     if (t === current) return;
     current = t;
     goals.syncTodayTasks().catch((e) => console.warn('goal tasks', e));
+    recurring.postDue().catch((e) => console.warn('recurring', e));
     warmPrayerCache();
-    if (['home', 'tasks', 'goals', 'plan', 'worship', 'reminders'].includes(location.hash.replace(/^#/, '').split('/')[0] || 'home')) route();
+    if (['home', 'tasks', 'goals', 'plan', 'money', 'worship', 'reminders'].includes(location.hash.replace(/^#/, '').split('/')[0] || 'home')) route();
   }, 60e3);
 }
 
@@ -176,11 +178,14 @@ async function start() {
 
   wireNotifications();
   goals.syncTodayTasks().catch((e) => console.warn('goal tasks', e));
+  // المصروف المتكرر: تسجيل الحركة اللي استحقت ولسه ماتسجلتش
+  recurring.postDue().catch((e) => console.warn('recurring', e));
   warmPrayerCache();
   watchDayChange();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     goals.syncTodayTasks().catch(() => {});
+    recurring.postDue().catch(() => {});
     notify.reschedule();
   });
 

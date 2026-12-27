@@ -11,6 +11,8 @@ export const COLUMNS = {
   goals: [...COMMON, 'title', 'unit', 'target_qty', 'start_date', 'end_date', 'archived'],
   goal_days: [...COMMON, 'goal_id', 'day', 'planned_qty', 'done_qty', 'is_manual'],
   transactions: [...COMMON, 'kind', 'amount_piasters', 'category_id', 'occurred_on', 'note'],
+  recurring_expenses: [...COMMON, 'amount_piasters', 'category_id', 'day_of_month', 'note', 'active',
+    'skipped_months'],
   reminders: [...COMMON, 'title', 'remind_at', 'recur', 'completed_at'],
   worship_logs: [...COMMON, 'day', 'kind', 'value'],
   settings: [...COMMON, 'key', 'value'],
@@ -25,6 +27,7 @@ export const DEFAULTS = {
   goals: { unit: '', archived: false },
   goal_days: { planned_qty: 0, done_qty: 0, is_manual: false },
   transactions: { category_id: null, note: '' },
+  recurring_expenses: { category_id: null, note: '', active: true, skipped_months: [] },
   reminders: { recur: null, completed_at: null },
   worship_logs: { value: 0 },
   settings: { value: null },
@@ -34,8 +37,8 @@ export const DEFAULTS = {
 export const TABLES = Object.keys(COLUMNS);
 
 // ترتيب الدفع: التصنيفات والأهداف قبل اللي بيشاور عليهم (مش شرط عشان مفيش FK، بس أوضح)
-export const PUSH_ORDER = ['categories', 'goals', 'goal_days', 'tasks', 'transactions', 'reminders',
-  'worship_logs', 'settings', 'push_subscriptions'];
+export const PUSH_ORDER = ['categories', 'goals', 'goal_days', 'tasks', 'recurring_expenses', 'transactions',
+  'reminders', 'worship_logs', 'settings', 'push_subscriptions'];
 
 // الصف بالشكل اللي السيرفر مستنيه: نفس الأعمدة بالظبط، والناقص بقيمته الافتراضية
 export function toServerRow(table, row, userId) {
