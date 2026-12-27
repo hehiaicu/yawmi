@@ -196,13 +196,15 @@ create index if not exists reminders_due on public.reminders (remind_at) where n
 
 -- ========== ٧) worship_logs — متابعة عبادتي (مرحلة ٤) ==========
 -- صف واحد لكل (يوم + نوع). الـid ثابت من (day + kind) فمفيش تكرار بين الجهازين.
--- value: للصلاة والأذكار والصيام 1 = اتعمل، 0 = لأ. للقرآن = عدد الصفحات.
+-- value: للصلاة والأذكار والصيام 1 = اتعمل، 0 = لأ. للقرآن وورد الكتاب = عدد الصفحات، وأسماء الله = عدد الأسماء.
+-- mode: حالة الصلاة — alone = فرد، jamaa = جماعة، missed = فاتت (الافتراضي alone للصفوف القديمة).
 create table if not exists public.worship_logs (
   id                uuid primary key,
   user_id           uuid not null default auth.uid() references auth.users(id) on delete cascade,
   day               date not null,
-  kind              text not null check (kind in ('fajr','dhuhr','asr','maghrib','isha','quran','adhkar_morning','adhkar_evening','fast')),
+  kind              text not null check (kind in ('fajr','dhuhr','asr','maghrib','isha','quran','adhkar_morning','adhkar_evening','fast','book','names')),
   value             integer not null default 0 check (value between 0 and 1000),
+  mode              text not null default 'alone' check (mode in ('alone','jamaa','missed')),
   created_at        timestamptz not null default now(),
   updated_at        timestamptz not null default now(),
   client_updated_at timestamptz not null,
@@ -285,6 +287,28 @@ create table if not exists public.recurring_expenses (
   device_id         text not null
 );
 select public.make_sync_table('recurring_expenses');
+
+-- ========== ١٢) wasted_logs — الوقت الضايع (مرحلة ٦) ==========
+-- صف لكل جلسة: المؤقّت (started_at/ended_at) أو إدخال يدوي (الاتنين null).
+-- minutes = المدة بالدقايق (حد أقصى ٢٤ ساعة)، occurred_on = يوم البداية (لو الجلسة عدّت نص الليل).
+-- tag: فيسبوك / يوتيوب / تيك توك / تصفح / تاني.
+create table if not exists public.wasted_logs (
+  id                uuid primary key,
+  user_id           uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  minutes           integer not null check (minutes > 0 and minutes <= 1440),
+  tag               text not null check (tag in ('facebook','youtube','tiktok','browse','other')),
+  occurred_on       date not null,
+  started_at        timestamptz,
+  ended_at          timestamptz,
+  note              text not null default '' check (char_length(note) <= 200),
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz not null default now(),
+  client_updated_at timestamptz not null,
+  deleted           boolean not null default false,
+  device_id         text not null
+);
+select public.make_sync_table('wasted_logs');
+create index if not exists wasted_logs_day on public.wasted_logs (user_id, occurred_on);
 
 -- دوال الإعداد مش لازم تتنادى من الواجهة (PostgREST بيعرض دوال public كـRPC)
 revoke execute on function public.make_sync_table(text) from public, anon, authenticated;
