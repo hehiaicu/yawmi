@@ -6,7 +6,7 @@ import { TABLES } from './schema.js';
 import { uuid, nowISO, isoMs } from './util.js';
 
 const DB_NAME = 'yawmi';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 let dbp = null;
 
 export function openDB() {

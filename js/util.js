@@ -151,3 +151,15 @@ export function el(tag, attrs = {}, ...kids) {
 }
 
 export const arNum = (n) => new Intl.NumberFormat('ar-EG').format(n);
+
+// وقت فاضل بصيغة قصيرة: «١ س ٣٨ د» / «٣٨ د»
+export function shortLeft(ms) {
+  const total = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+  const mins = Math.round(total / 60); // بنقرّب الدقايق الأول عشان مانطلعش «١ س ٦٠ د»
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h > 0 && m === 0) return `${arNum(h)} س`;
+  if (h > 0) return `${arNum(h)} س ${arNum(m)} د`;
+  if (m > 0) return `${arNum(m)} د`;
+  return 'أقل من دقيقة';
+}

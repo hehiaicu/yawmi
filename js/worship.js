@@ -25,6 +25,104 @@ export const PRAYERS = [
 ];
 export const prayerName = (k) => (PRAYERS.find((p) => p.k === k) || {}).n || k;
 
+// ---------- الورد اليومي ----------
+// نفس بيانات «عبادي»: صف واحد لكل (يوم + نوع) في worship_logs بنفس المعرّف الثابت.
+// الهدف بيتحفظ في settings (بيتزامن) والافتراضي هنا.
+export const WIRD = [
+  { k: 'quran', n: 'ورد القرآن', unit: 'صفحة', unitPlural: 'صفحات', pref: 'wird_quran', def: 4 },
+  { k: 'book', n: 'ورد الكتاب', unit: 'صفحة', unitPlural: 'صفحات', pref: 'wird_book', def: 10 },
+  { k: 'names', n: 'أسماء الله', unit: 'اسم', unitPlural: 'أسماء', pref: 'wird_names', def: 10 },
+];
+
+export async function wirdTargets() {
+  const out = {};
+  for (const w of WIRD) {
+    const v = await getPref(w.pref, null);
+    const n = Number(v);
+    out[w.k] = Number.isFinite(n) && n > 0 ? Math.min(1000, Math.trunc(n)) : w.def;
+  }
+  return out;
+}
+
+export async function setWirdTarget(kind, value) {
+  const w = WIRD.find((x) => x.k === kind);
+  if (!w) throw new Error('نوع ورد غير معروف.');
+  const n = Math.trunc(Number(value) || 0);
+  if (n < 1 || n > 1000) throw new Error('الهدف لازم يكون من ١ لـ١٠٠٠.');
+  return setPref(w.pref, n);
+}
+
+// صفوف ورد اليوم: الهدف، المنجز، والنسبة
+export async function wirdToday(day = today()) {
+  const [targets, logs] = await Promise.all([wirdTargets(), dayLogs(day)]);
+  return WIRD.map((w) => {
+    const target = targets[w.k];
+    const done = Math.max(0, Math.min(target, Number(logs[w.k]) || 0));
+    return { k: w.k, n: w.n, unit: w.unit, unitPlural: w.unitPlural, target, done, pct: target ? Math.round((done / target) * 100) : 0, doneAll: done >= target };
+  });
+}
+
+// تيك الورد: خلص = الهدف كامل، وإلغاء التيك = صفر
+export async function setWird(kind, done, day = today()) {
+  const targets = await wirdTargets();
+  const target = targets[kind];
+  if (!target) throw new Error('نوع ورد غير معروف.');
+  return setLog(kind, done ? target : 0, day);
+}
+
+// عدد الصلوات اللي اتسجلت في يوم من صفوف dayLogs
+export const prayersDone = (logs) => PRAYERS.filter((p) => logs && logs[p.k]).length;
+
+// ---------- حالة الصلاة: فرد / جماعة / فاتت ----------
+// بتتخزن في عمود mode على نفس صف الصلاة في worship_logs (الافتراضي «فرد» للصفوف القديمة).
+export const MODES = [
+  { k: 'alone', n: 'فرد' },
+  { k: 'jamaa', n: 'جماعة' },
+  { k: 'missed', n: 'فاتت' },
+];
+export const modeName = (k) => (MODES.find((m) => m.k === k) || {}).n || '';
+export const isMode = (k) => MODES.some((m) => m.k === k);
+const modeOfRow = (r) => (isMode(r.mode) ? r.mode : (Number(r.value) > 0 ? 'alone' : null));
+
+// حالات صلوات يوم: { asr: 'jamaa', ... } — الغياب معناه «مش متسجلة»
+export async function dayModes(day = today()) {
+  const all = await db.all(LOG);
+  const out = {};
+  for (const r of all) {
+    if (r.deleted || r.day !== day) continue;
+    if (!PRAYERS.some((p) => p.k === r.kind)) continue;
+    const m = modeOfRow(r);
+    if (m) out[r.kind] = m;
+  }
+  return out;
+}
+
+// mode = 'alone' | 'jamaa' | 'missed' | null (null = مسح التسجيل)
+export async function setPrayer(kind, mode, day = today()) {
+  if (!PRAYERS.some((p) => p.k === kind)) throw new Error('صلاة غير معروفة.');
+  if (mode != null && !isMode(mode)) throw new Error('حالة غير معروفة.');
+  const id = await idOfLog(day, kind);
+  const prev = await db.get(LOG, id);
+  if (mode == null) {
+    if (!prev || prev.deleted) return null;
+    return save(LOG, { ...prev, deleted: true, mode: modeOfRow(prev) || 'alone' }, prev);
+  }
+  const value = mode === 'missed' ? 0 : 1;
+  if (prev && !prev.deleted && Number(prev.value) === value && (prev.mode || 'alone') === mode) return prev;
+  return save(LOG, { ...(prev || {}), id, day, kind, value, mode, deleted: false }, prev && !prev.deleted ? prev : prev || null);
+}
+
+// جماعة في آخر ٧ أيام مقابل الـ٧ اللي قبلها
+export async function jamaaStats(days = 7) {
+  const t = today();
+  const all = (await db.all(LOG)).filter((r) => !r.deleted && PRAYERS.some((p) => p.k === r.kind));
+  const count = (from, to) => all.filter((r) => r.day >= from && r.day <= to && modeOfRow(r) === 'jamaa').length;
+  const from = addDays(t, -(days - 1));
+  const prevTo = addDays(from, -1);
+  const prevFrom = addDays(prevTo, -(days - 1));
+  return { thisWeek: count(from, t), lastWeek: count(prevFrom, prevTo), max: days * PRAYERS.length, from, to: t };
+}
+
 // مدن مصرية بإحداثياتها (مفيش خدمة geocoding عشان مفيش أي اعتماد على شبكة وقت العرض)
 export const CITIES = [
   { name: 'القاهرة', lat: 30.0444, lon: 31.2357 },
@@ -224,7 +322,7 @@ export async function status() {
   const t = today();
   const tomorrow = addDays(t, 1);
   const { loc, rows } = await ensureDays([addDays(t, -1), t, tomorrow]);
-  if (!loc) return { loc: null, alerts: await getAlerts(), logs: {}, week: await weekMatrix(), times: null };
+  if (!loc) return { loc: null, alerts: await getAlerts(), logs: {}, modes: {}, week: await weekMatrix(), jamaa: await jamaaStats(), times: null };
   const todayRow = rows.get(t) || null;
   const tomorrowRow = rows.get(tomorrow) || null;
   const times = todayRow ? todayRow.times : null;
@@ -246,7 +344,7 @@ export async function status() {
   return {
     loc, times, source: todayRow ? todayRow.source : null, fetched_at: todayRow ? todayRow.fetched_at : null,
     tomorrowTimes: tomorrowRow ? tomorrowRow.times : null, next, alerts, logs,
-    week: await weekMatrix(),
+    modes: await dayModes(t), week: await weekMatrix(), jamaa: await jamaaStats(),
   };
 }
 
@@ -282,14 +380,21 @@ export async function weekMatrix(days = 7) {
   const byDay = new Map();
   for (const r of all) {
     if (!byDay.has(r.day)) byDay.set(r.day, {});
-    byDay.get(r.day)[r.kind] = r.value;
+    byDay.get(r.day)[r.kind] = r;
   }
   const out = [];
   for (let i = days - 1; i >= 0; i--) {
     const d = addDays(t, -i);
     const logs = byDay.get(d) || {};
-    const cells = PRAYERS.map((p) => ({ k: p.k, n: p.n, on: !!logs[p.k] }));
-    out.push({ day: d, cells, count: cells.filter((c) => c.on).length });
+    const cells = PRAYERS.map((p) => {
+      const mode = logs[p.k] ? modeOfRow(logs[p.k]) : null;
+      return { k: p.k, n: p.n, on: mode === 'alone' || mode === 'jamaa', mode };
+    });
+    out.push({
+      day: d, cells,
+      count: cells.filter((c) => c.on).length,
+      jamaa: cells.filter((c) => c.mode === 'jamaa').length,
+    });
   }
   return out;
 }

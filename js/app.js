@@ -18,14 +18,16 @@ import { mountMoney } from './views/money-view.js';
 import { mountReminders } from './views/reminders-view.js';
 import { mountWorship } from './views/worship-view.js';
 import { mountSettings } from './views/settings-view.js';
+import { mountWasted } from './views/wasted-view.js';
 import { el, arNum, today, isoMs } from './util.js';
 import { toast } from './ui.js';
 
 const ROUTES = {
   home: mountHome, tasks: mountTasks, goals: mountGoals, plan: mountPlan,
   money: mountMoney, reminders: mountReminders, worship: mountWorship, settings: mountSettings,
+  wasted: mountWasted,
 };
-const TAB_OF = { home: 'home', tasks: 'tasks', goals: 'goals', plan: 'goals', money: 'money', worship: 'worship' };
+const TAB_OF = { home: 'home', tasks: 'tasks', goals: 'goals', plan: 'goals', money: 'money', worship: 'worship', wasted: 'home' };
 
 let unmount = null;
 

@@ -13,8 +13,9 @@ export const COLUMNS = {
   transactions: [...COMMON, 'kind', 'amount_piasters', 'category_id', 'occurred_on', 'note'],
   recurring_expenses: [...COMMON, 'amount_piasters', 'category_id', 'day_of_month', 'note', 'active',
     'skipped_months'],
+  wasted_logs: [...COMMON, 'minutes', 'tag', 'occurred_on', 'started_at', 'ended_at', 'note'],
   reminders: [...COMMON, 'title', 'remind_at', 'recur', 'completed_at'],
-  worship_logs: [...COMMON, 'day', 'kind', 'value'],
+  worship_logs: [...COMMON, 'day', 'kind', 'value', 'mode'],
   settings: [...COMMON, 'key', 'value'],
   push_subscriptions: [...COMMON, 'endpoint', 'p256dh', 'auth', 'user_agent'],
 };
@@ -28,8 +29,9 @@ export const DEFAULTS = {
   goal_days: { planned_qty: 0, done_qty: 0, is_manual: false },
   transactions: { category_id: null, note: '' },
   recurring_expenses: { category_id: null, note: '', active: true, skipped_months: [] },
+  wasted_logs: { note: '', started_at: null, ended_at: null },
   reminders: { recur: null, completed_at: null },
-  worship_logs: { value: 0 },
+  worship_logs: { value: 0, mode: 'alone' },
   settings: { value: null },
   push_subscriptions: { user_agent: '' },
 };
@@ -38,7 +40,7 @@ export const TABLES = Object.keys(COLUMNS);
 
 // ترتيب الدفع: التصنيفات والأهداف قبل اللي بيشاور عليهم (مش شرط عشان مفيش FK، بس أوضح)
 export const PUSH_ORDER = ['categories', 'goals', 'goal_days', 'tasks', 'recurring_expenses', 'transactions',
-  'reminders', 'worship_logs', 'settings', 'push_subscriptions'];
+  'wasted_logs', 'reminders', 'worship_logs', 'settings', 'push_subscriptions'];
 
 // الصف بالشكل اللي السيرفر مستنيه: نفس الأعمدة بالظبط، والناقص بقيمته الافتراضية
 export function toServerRow(table, row, userId) {
