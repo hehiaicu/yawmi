@@ -2,6 +2,8 @@
 // قطع واجهة مشتركة بين الشاشات (عنوان كارت، شريط تقدم، حالة فاضية، خانة رقم).
 
 import { el, arNum } from '../util.js';
+import * as worship from '../worship.js';
+import { openSheet, sheetHeader, toast, errMsg, busy } from '../ui.js';
 
 export function cardHead(title, dot, action) {
   return el('div', { class: 'card-head' },
@@ -56,4 +58,32 @@ export function bellIcon() {
   p2.setAttribute('d', 'M13.7 21a2 2 0 0 1-3.4 0');
   svg.append(p1, p2);
   return svg;
+}
+
+// لوحة صغيرة لاختيار حالة الصلاة: فرد · جماعة · فاتت (وبدالها «مسح التسجيل»).
+// بتتخزن على نفس صف الصلاة في worship_logs.
+export function openPrayerSheet(kind, day, onDone) {
+  const name = worship.prayerName(kind);
+  openSheet((close) => {
+    const pick = async (mode) => {
+      try {
+        await worship.setPrayer(kind, mode, day);
+        close(true);
+        if (onDone) onDone();
+      } catch (e) { toast(errMsg(e), { kind: 'warn' }); }
+    };
+    const mk = (mode, label, cls) => {
+      const b = el('button', { type: 'button', class: 'btn grow' + (cls ? ' ' + cls : ''), text: label });
+      b.addEventListener('click', busy(b, () => pick(mode)));
+      return b;
+    };
+    const clear = el('button', { type: 'button', class: 'btn small ghost', text: 'مسح تسجيل الصلاة' });
+    clear.addEventListener('click', busy(clear, () => pick(null)));
+    return el('div', { class: 'sheet-body' },
+      sheetHeader(`صلاة ${name}`, close),
+      el('p', { class: 'hint', text: 'اختار حالتها النهاردة. «جماعة» بتتحسب لوحدها في متابعة الأسبوع.' }),
+      el('div', { class: 'row wrap' }, mk('alone', 'فرد', ''), mk('jamaa', 'جماعة', 'primary')),
+      el('div', { class: 'row wrap' }, mk('missed', 'فاتت', 'ghost')),
+      el('div', { class: 'row wrap' }, clear));
+  });
 }
