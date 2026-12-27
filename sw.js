@@ -2,7 +2,7 @@
 // Service worker: بيخزن ملفات التطبيق (وخطوطه) عشان يفتح أوفلاين. طلبات Supabase وAladhan بتعدي من غير كاش.
 // مع كل رفع لنسخة جديدة: غيّر VERSION، والتطبيق هيعرض «فيه نسخة جديدة — حدّث».
 
-const VERSION = 'yawmi-v2.0.1';
+const VERSION = 'yawmi-v2.1.0';
 const SHELL = [
   './',
   './index.html',
@@ -29,6 +29,7 @@ const SHELL = [
   './js/notify.js',
   './js/prayer-calc.js',
   './js/prefs.js',
+  './js/recurring.js',
   './js/reminders.js',
   './js/rows.js',
   './js/schema.js',
