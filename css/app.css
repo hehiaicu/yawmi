@@ -519,3 +519,75 @@ ul.tasks, ul.subs, ul.snaps, ul.plain { list-style: none; margin: 0; padding: 0;
 .money-line.sub .k { font-size: .8rem; }
 .money-line.sub .v { font-size: .88rem; font-weight: 600; }
 .tx .t .badge, .tx .s .badge { font-size: .68rem; padding: 0 .35rem; }
+
+/* ---------- الرئيسية: النهارده ---------- */
+.day-line { font-size: .84rem; color: var(--green-ink); font-weight: 600; }
+.day-line.muted { color: var(--muted); font-weight: 400; }
+.next-big {
+  display: flex; align-items: center; gap: .55rem; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 14px; padding: .5rem .55rem;
+  box-shadow: 0 1px 2px rgba(24, 39, 30, .05);
+}
+.next-big .t { flex: 1; min-width: 0; font-size: 1.02rem; font-weight: 700; color: var(--title); line-height: 1.35; }
+.pray-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .3rem; }
+.pray-box {
+  display: flex; flex-direction: column; align-items: center; gap: .1rem; padding: .35rem .1rem;
+  border-radius: 12px; background: var(--bg); border: 1px solid var(--line); cursor: pointer;
+  color: inherit; font: inherit;
+}
+.pray-box b { font-size: .74rem; font-weight: 600; color: var(--ink); }
+.pray-box small { font-size: .68rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pray-box.done { background: var(--green-soft); border-color: #cdebd8; }
+.pray-box.done b, .pray-box.done small { color: var(--green-ink); }
+.pray-box.next { background: var(--orange-soft); border-color: #f6dcae; box-shadow: 0 0 0 2px rgba(245, 158, 11, .18); }
+.pray-box.next b, .pray-box.next small { color: var(--orange-ink); font-weight: 700; }
+.pray-note { font-size: .82rem; color: var(--muted); text-align: center; }
+.pray-note b { color: var(--title); }
+.step-row { display: flex; align-items: center; gap: .15rem; border-bottom: 1px dashed var(--line); }
+.step-row:last-child { border-bottom: 0; }
+.step-row .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .1rem; padding: .45rem .2rem; }
+.step-row .t { font-size: .93rem; font-weight: 600; color: var(--ink); }
+.step-row .s { font-size: .76rem; color: var(--muted); }
+.step-row.is-done .t { color: var(--muted); }
+.rest-row {
+  display: flex; align-items: center; gap: .5rem; width: 100%; background: none; border: 0;
+  border-bottom: 1px dashed var(--line); padding: .55rem 0; cursor: pointer; text-align: start;
+  color: inherit; font: inherit;
+}
+.rest-row:last-child { border-bottom: 0; }
+.rest-row .ic { color: var(--purple-ink); display: inline-flex; flex: none; }
+.rest-row .t { flex: 1; min-width: 0; font-size: .92rem; }
+.rest-row .t.late { color: var(--danger); }
+.rest-row .n { font-size: .78rem; color: var(--muted); white-space: nowrap; }
+.rest-row .chev { color: var(--muted); font-size: 1.1rem; line-height: 1; }
+
+/* ---------- الوقت الضايع ---------- */
+.wchart { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .3rem; align-items: end; padding-top: .2rem; }
+.wbar { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: .2rem; }
+.wbar i { display: block; width: 100%; border-radius: 8px 8px 4px 4px; background: var(--bg-tint); min-height: 3px; }
+.wbar.on i { background: linear-gradient(180deg, var(--coral), #f9a99f); }
+.wbar b { font-size: .66rem; color: var(--muted); font-weight: 600; }
+.wbar small { font-size: .6rem; color: var(--muted); white-space: nowrap; }
+.chips.small .chip { min-height: 34px; font-size: .82rem; }
+
+/* ---------- الوقت الضايع: إدخال يومي واحد ---------- */
+.day-input { font-size: 1.15rem; text-align: center; font-variant-numeric: tabular-nums; }
+.parts { display: none; flex-direction: column; gap: .5rem; margin: .2rem 0 .1rem; }
+.parts.open { display: flex; }
+.parts .part { display: flex; align-items: center; justify-content: space-between; gap: .6rem; font-size: .92rem; color: var(--muted); }
+.hint { font-size: .82rem; color: var(--muted); }
+.btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+
+/* ---------- حالة الصلاة: فرد / جماعة / فاتت ---------- */
+.pray-box.jamaa { background: linear-gradient(180deg, #e7f7ee, #d6f0e2); border-color: #9fdcbb; box-shadow: 0 0 0 2px rgba(16, 150, 90, .12); }
+.pray-box.jamaa b, .pray-box.jamaa small { color: #0b6b3f; font-weight: 700; }
+.pray-box.missed { background: var(--bg-tint); border-color: var(--line); }
+.pray-box.missed b, .pray-box.missed small { color: var(--muted); }
+.done-toggle.jamaa { background: #0b6b3f; border-color: #0b6b3f; color: #fff; }
+.done-toggle.missed { background: var(--bg-tint); border-color: var(--line); color: var(--muted); }
+.week-grid .col .cell.jamaa { background: #0b6b3f; box-shadow: 0 0 0 2px rgba(11, 107, 63, .15); }
+.week-grid .col .cell.missed { background: var(--line); }
+
+/* عدّادات الشريط: شرائح منفصلة عشان الأرقام ماتترتبش بصريًا غلط (bidi) */
+.pray-stats { display: flex; flex-wrap: wrap; gap: .35rem; justify-content: center; margin-top: .45rem; }
+.pray-stats span { unicode-bidi: isolate; background: var(--bg-tint); border-radius: 999px; padding: .12rem .6rem; font-size: .74rem; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
