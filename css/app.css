@@ -513,3 +513,9 @@ ul.tasks, ul.subs, ul.snaps, ul.plain { list-style: none; margin: 0; padding: 0;
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* ---------- المصروف المتكرر ---------- */
+.money-line.sub { margin-top: -.1rem; }
+.money-line.sub .k { font-size: .8rem; }
+.money-line.sub .v { font-size: .88rem; font-weight: 600; }
+.tx .t .badge, .tx .s .badge { font-size: .68rem; padding: 0 .35rem; }
