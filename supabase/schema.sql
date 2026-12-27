@@ -261,6 +261,31 @@ revoke all on public.reminder_sends from anon;
 revoke insert, update, delete, truncate on public.reminder_sends from authenticated;
 grant select on public.reminder_sends to authenticated;
 
+-- ========== ١١) recurring_expenses — المصاريف الشهرية المتكررة (مرحلة ٥) ==========
+-- القالب: مبلغ + تصنيف + يوم الشهر (١–٣١) + ملاحظة. بيتحسب في إجمالي الشهر من أول يوم الشهر
+-- (متوقع/ملتزم)، والحركة الفعلية بتتسجل في جدول transactions في يوم استحقاقها.
+--  - id الحركة المتولدة ثابت من (القالب + الشهر) على كل الأجهزة، فالصف بيتكرر مستحيل:
+--    نفس الـid = نفس الـprimary key، والـupsert بيدمج بدل ما يضيف.
+--  - تعديل المبلغ بيسري على الشهور اللي لسه ماتسجلتش؛ الحركات المسجلة بتفضل بمبلغها.
+--  - skipped_months: شهور ملغية للقالب ده بس ('YYYY-MM')، من غير ما يتوقف.
+-- category_id → categories.id (kind = 'expense')
+create table if not exists public.recurring_expenses (
+  id                uuid primary key,
+  user_id           uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  amount_piasters   bigint not null check (amount_piasters > 0 and amount_piasters <= 100000000000),
+  category_id       uuid,
+  day_of_month      smallint not null check (day_of_month between 1 and 31),
+  note              text not null default '' check (char_length(note) <= 500),
+  active            boolean not null default true,
+  skipped_months    text[] not null default '{}',
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz not null default now(),
+  client_updated_at timestamptz not null,
+  deleted           boolean not null default false,
+  device_id         text not null
+);
+select public.make_sync_table('recurring_expenses');
+
 -- دوال الإعداد مش لازم تتنادى من الواجهة (PostgREST بيعرض دوال public كـRPC)
 revoke execute on function public.make_sync_table(text) from public, anon, authenticated;
 revoke execute on function public.sync_guard() from public, anon, authenticated;
