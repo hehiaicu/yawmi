@@ -591,3 +591,25 @@ ul.tasks, ul.subs, ul.snaps, ul.plain { list-style: none; margin: 0; padding: 0;
 /* عدّادات الشريط: شرائح منفصلة عشان الأرقام ماتترتبش بصريًا غلط (bidi) */
 .pray-stats { display: flex; flex-wrap: wrap; gap: .35rem; justify-content: center; margin-top: .45rem; }
 .pray-stats span { unicode-bidi: isolate; background: var(--bg-tint); border-radius: 999px; padding: .12rem .6rem; font-size: .74rem; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ---------- أرقام بتتعدل بالضغط عليها (كارت «ورد النهارده») ---------- */
+/* مفيش زرار تعديل: الرقم نفسه هو اللي بيتضغط عليه، والخط المنقّط هو الإشارة الوحيدة */
+.tap-num {
+  background: none; border: 0; margin: 0; padding: 0 .05rem; font: inherit; color: inherit;
+  cursor: pointer; text-decoration: underline dotted; text-decoration-thickness: 1px;
+  text-underline-offset: 3px; text-decoration-color: rgba(106, 115, 131, .5);
+}
+.tap-num:active { color: var(--sky-ink); }
+.step-row.is-done .tap-num { text-decoration-color: rgba(106, 115, 131, .32); }
+.tap-edit { display: inline-flex; align-items: center; gap: .25rem; }
+input.tap-input {
+  width: 3.8rem; min-height: 32px; padding: .1rem .35rem; border-radius: 9px;
+  border: 1px solid var(--line-2); background: var(--surface); color: var(--ink);
+  text-align: center; font-size: .82rem; font-variant-numeric: tabular-nums;
+}
+
+/* اسم الورد بيتعدل بالضغط عليه — نفس الخانة، بس أوسع ونص */
+.tap-name { text-decoration-color: rgba(14, 79, 74, .32); }
+input.tap-input.tap-text {
+  width: 13rem; max-width: 100%; min-height: 34px; font-size: .88rem; text-align: start;
+}

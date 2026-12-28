@@ -29,10 +29,32 @@ export const prayerName = (k) => (PRAYERS.find((p) => p.k === k) || {}).n || k;
 // نفس بيانات «عبادي»: صف واحد لكل (يوم + نوع) في worship_logs بنفس المعرّف الثابت.
 // الهدف بيتحفظ في settings (بيتزامن) والافتراضي هنا.
 export const WIRD = [
-  { k: 'quran', n: 'ورد القرآن', unit: 'صفحة', unitPlural: 'صفحات', pref: 'wird_quran', def: 4 },
-  { k: 'book', n: 'ورد الكتاب', unit: 'صفحة', unitPlural: 'صفحات', pref: 'wird_book', def: 10 },
-  { k: 'names', n: 'أسماء الله', unit: 'اسم', unitPlural: 'أسماء', pref: 'wird_names', def: 10 },
+  { k: 'quran', n: 'ورد القرآن', unit: 'صفحة', unitPlural: 'صفحات', pref: 'wird_quran', namePref: 'wird_quran_name', def: 4 },
+  { k: 'book', n: 'ورد الكتاب', unit: 'صفحة', unitPlural: 'صفحات', pref: 'wird_book', namePref: 'wird_book_name', def: 10 },
+  { k: 'names', n: 'أسماء الله', unit: 'اسم', unitPlural: 'أسماء', pref: 'wird_names', namePref: 'wird_names_name', def: 10 },
 ];
+
+// اسم الورد قابل للتعديل كمان (نفس فكرة الهدف): بيتحفظ في settings وبيتزامن، والافتراضي هو الاسم فوق.
+export const WIRD_NAME_MAX = 40;
+
+const cleanName = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, WIRD_NAME_MAX);
+
+export async function wirdNames() {
+  const out = {};
+  for (const w of WIRD) {
+    const s = cleanName(await getPref(w.namePref, null));
+    out[w.k] = s || w.n;
+  }
+  return out;
+}
+
+export async function setWirdName(kind, value) {
+  const w = WIRD.find((x) => x.k === kind);
+  if (!w) throw new Error('نوع ورد غير معروف.');
+  const s = cleanName(value);
+  if (!s) throw new Error('الاسم مينفعش يكون فاضي.');
+  return setPref(w.namePref, s);
+}
 
 export async function wirdTargets() {
   const out = {};
@@ -54,11 +76,11 @@ export async function setWirdTarget(kind, value) {
 
 // صفوف ورد اليوم: الهدف، المنجز، والنسبة
 export async function wirdToday(day = today()) {
-  const [targets, logs] = await Promise.all([wirdTargets(), dayLogs(day)]);
+  const [targets, logs, names] = await Promise.all([wirdTargets(), dayLogs(day), wirdNames()]);
   return WIRD.map((w) => {
     const target = targets[w.k];
     const done = Math.max(0, Math.min(target, Number(logs[w.k]) || 0));
-    return { k: w.k, n: w.n, unit: w.unit, unitPlural: w.unitPlural, target, done, pct: target ? Math.round((done / target) * 100) : 0, doneAll: done >= target };
+    return { k: w.k, n: names[w.k], unit: w.unit, unitPlural: w.unitPlural, target, done, pct: target ? Math.round((done / target) * 100) : 0, doneAll: done >= target };
   });
 }
 

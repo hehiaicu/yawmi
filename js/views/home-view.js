@@ -148,9 +148,6 @@ export function mountHome(root) {
       wirdCard.append(el('p', { class: 'muted', text: 'مفيش ورد متاح.' }));
     } else {
       for (const w of wird) {
-        const label = w.doneAll
-          ? `${arNum(w.done)} من ${arNum(w.target)} ${w.unitPlural} · خلص`
-          : `${arNum(w.done)} من ${arNum(w.target)} ${w.unitPlural} · فاضل ${arNum(Math.max(0, w.target - w.done))}`;
         const box = el('button', {
           type: 'button', class: 'check small', 'aria-checked': w.doneAll ? 'true' : 'false', 'aria-label': w.n,
         }, w.doneAll ? '✓' : '');
@@ -161,11 +158,30 @@ export function mountHome(root) {
             draw();
           } catch (e) { toast(errMsg(e), { kind: 'warn' }); }
         }));
+        // مفيش زرار تعديل: الضغط على الاسم بيفتح خانة لتعديله، والضغط على الرقم بيسجل اللي خلصته النهارده
+        // (ولو جزئي)، والضغط على الهدف بيفتح خانة لتعديله — وكلهم بيتحفظوا في نفس مكان «عبادي».
+        const nameTap = tapEdit(w.n, {
+          kind: 'text', value: w.n, maxLen: worship.WIRD_NAME_MAX,
+          aria: `اسم ${w.n} — اضغط عشان تعدله`,
+          onSave: async (s) => { await worship.setWirdName(w.k, s); toast(`الاسم بقى «${s}»`); draw(); },
+        });
+        const doneTap = tapEdit(arNum(w.done), {
+          value: w.done, min: 0, max: Math.max(w.target, w.done),
+          aria: `المنجز من ${w.n} — اضغط عشان تسجله`,
+          onSave: async (n) => { await worship.setLog(w.k, n, t); toast(`${w.n}: ${arNum(n)} من ${arNum(w.target)}`); draw(); },
+        });
+        const targetTap = tapEdit(`${arNum(w.target)} ${w.unitPlural}`, {
+          value: w.target, min: 1, max: 1000, suffix: ` ${w.unitPlural}`,
+          aria: `هدف ${w.n} — اضغط عشان تعدله`,
+          onSave: async (n) => { await worship.setWirdTarget(w.k, n); toast(`هدف ${w.n} بقى ${arNum(n)} ${w.unitPlural}`); draw(); },
+        });
         wirdCard.append(el('div', { class: 'step-row' + (w.doneAll ? ' is-done' : '') },
           box,
           el('div', { class: 'body' },
-            el('span', { class: 't', text: w.n }),
-            el('span', { class: 's', text: label }))));
+            el('span', { class: 't' }, nameTap),
+            el('span', { class: 's' },
+              doneTap, ' من ', targetTap,
+              w.doneAll ? ' · خلص' : ` · فاضل ${arNum(Math.max(0, w.target - w.done))}`))));
       }
       wirdCard.append(el('p', { class: 'muted', style: 'font-size:.78rem', text: 'التيك بيسجل في نفس بيانات «عبادي» على الجهاز وفي السحابة.' }));
     }
@@ -261,7 +277,8 @@ export function mountHome(root) {
     view.replaceChildren(...[head, stepCard, wirdCard, stripCard, wastedCard, restCard].filter(Boolean));
   };
 
-  const redraw = debounce(draw, 120);
+  // إعادة الرسم بتستنى لو فيه خانة تعديل مفتوحة — عشان الكتابة ما تضيعش من تحت إيده
+  const redraw = debounce(() => { if (!view.querySelector('input.tap-input')) draw(); }, 120);
   draw();
   const off = db.onChange((tables) => {
     if (tables.some((t) => ['tasks', 'goals', 'goal_days', 'reminders', 'worship_logs', 'settings', 'wasted_logs'].includes(t))) redraw();
@@ -269,6 +286,71 @@ export function mountHome(root) {
   const timer = setInterval(redraw, 60e3);
   return () => { alive = false; off(); clearInterval(timer); };
 }
+
+// نص/رقم بيتحول لخانة تعديل بالضغط عليه — من غير زرار تعديل.
+// الحفظ بـEnter أو بالخروج من الخانة، والإلغاء بـEsc أو بالخروج وهي فاضية/غلط.
+function tapEdit(text, { kind = 'number', value, min, max, maxLen, suffix, aria, onSave }) {
+  const isText = kind === 'text';
+  const btn = el('button', { type: 'button', class: 'tap-num' + (isText ? ' tap-name' : ''), 'aria-label': aria, text });
+  btn.addEventListener('click', () => {
+    const input = el('input', {
+      type: 'text', inputmode: isText ? 'text' : 'numeric', autocomplete: 'off',
+      pattern: isText ? null : '[0-9]*', maxlength: isText ? String(maxLen || 40) : null,
+      class: 'tap-input' + (isText ? ' tap-text' : ''), 'aria-label': aria, enterkeyhint: 'done',
+      value: String(value),
+    });
+    const edit = el('span', { class: 'tap-edit' }, input, suffix ? el('span', { text: suffix }) : null);
+    let closed = false;
+    const cancel = () => { if (closed) return; closed = true; edit.replaceWith(btn); };
+    const read = () => (isText ? cleanText(input.value) : digits(input.value));
+    const wrong = (v) => (isText ? !v : (!Number.isFinite(v) || v < min || v > max));
+    const commit = async (strict) => {
+      if (closed) return;
+      const v = read();
+      if (wrong(v)) {
+        if (!strict) { cancel(); return; }
+        toast(isText ? 'الاسم مينفعش يكون فاضي.' : `اكتب رقم من ${plainNum(min)} لـ${plainNum(max)}`, { kind: 'warn' });
+        input.focus();
+        input.select();
+        return;
+      }
+      closed = true;
+      if (v === value) { edit.replaceWith(btn); return; }
+      try {
+        await onSave(v);
+      } catch (e) {
+        closed = false;
+        toast(errMsg(e), { kind: 'warn' });
+        input.focus();
+        input.select();
+      }
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); commit(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    });
+    // الخروج من الخانة: بيحفظ لو القيمة صح، ويرجع زي ما كان لو فاضية أو غلط
+    input.addEventListener('blur', () => { commit(false); });
+    btn.replaceWith(edit);
+    input.focus();
+    input.select();
+  });
+  return btn;
+}
+
+// أرقام عربية/فارسية أو لاتينية → رقم صحيح. فاضي أو فيه حاجة تانية = NaN
+function digits(raw) {
+  const s = String(raw || '').replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0)).trim();
+  if (!/^\d+$/.test(s)) return NaN;
+  return Number(s);
+}
+
+// نص الاسم: مسافات زيادة تتشال، وأي حاجة فاضية = ''
+const cleanText = (raw) => String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim();
+
+// رقم من غير فاصل آلاف (رسالة «من ٠ لـ١٠٠٠» تبقى واضحة)
+const plainNum = (n) => new Intl.NumberFormat('ar-EG', { useGrouping: false }).format(n);
 
 // صف في «باقي يومك»: بيفتح الشاشة المعنية
 function restRow(kind, text, onclick, cls, icon) {
