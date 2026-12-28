@@ -480,3 +480,63 @@ export function fmtTime(hhmm) {
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return `${h12}:${String(mi).padStart(2, '0')} ${h >= 12 ? 'م' : 'ص'}`;
 }
+
+// ---------- تذكيرات الورد (السيرفر بيبعتها) ----------
+// نفس المواعيد اللي متعوّد عليها: القرآن ١٠ص و٧م، الكتاب ١م، أسماء الله ١٠:٣٠م.
+// بتتخزن في settings (wird_reminders) والمُرسل على السيرفر بيقراها ويبعت.
+// شغالة افتراضيًا، ومتأخرة ١٠ دقايق عن مواعيد Instinct (١٠:٠٠ / ١٩:٠٠ / ١٣:٠٠ / ٢٢:٣٠)
+// عشان الإشعارين مايجوش في نفس الدقيقة. المواعيد قابلة للتعديل من الإعدادات.
+export const DEFAULT_WIRD_REMINDERS = [
+  { kind: 'quran', at: '10:10', on: true },
+  { kind: 'quran', at: '19:10', on: true },
+  { kind: 'book', at: '13:10', on: true },
+  { kind: 'names', at: '22:40', on: true },
+];
+
+const isHHMM = (s) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(s || ''));
+
+export function cleanWirdReminders(list) {
+  const out = [];
+  for (const x of Array.isArray(list) ? list : []) {
+    if (!x || !WIRD.some((w) => w.k === x.kind) || !isHHMM(x.at)) continue;
+    out.push({ kind: x.kind, at: x.at, on: !!x.on });
+  }
+  return out;
+}
+
+export const wirdLabel = (kind) => (WIRD.find((w) => w.k === kind) || {}).n || kind;
+
+export async function getWirdReminders() {
+  const clean = cleanWirdReminders(await getPref('wird_reminders', null));
+  return clean.length ? clean : DEFAULT_WIRD_REMINDERS.map((x) => ({ ...x }));
+}
+
+export async function setWirdReminders(list) {
+  const clean = cleanWirdReminders(list);
+  if (!clean.length) throw new Error('لازم يبقى فيه موعد ورد واحد على الأقل.');
+  await setPref('wird_reminders', clean);
+  return clean;
+}
+
+// أول مرة: نكتب المواعيد الافتراضية عشان السيرفر يلاقيها (من غير ما نغيّر اللي اتظبط)
+export async function ensureWirdReminders() {
+  const clean = cleanWirdReminders(await getPref('wird_reminders', null));
+  if (clean.length) return clean;
+  return setWirdReminders(DEFAULT_WIRD_REMINDERS);
+}
+
+// ---------- التنبيه قبل الأذان ----------
+export const DEFAULT_PRAYER_LEAD = 1;
+
+export async function getPrayerLead() {
+  const raw = await getPref('prayer_lead_min', null);
+  if (raw === null || raw === undefined || raw === '') return DEFAULT_PRAYER_LEAD;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 && n <= 30 ? Math.trunc(n) : DEFAULT_PRAYER_LEAD;
+}
+
+export async function setPrayerLead(min) {
+  const n = Math.trunc(Number(min));
+  if (!Number.isFinite(n) || n < 0 || n > 30) throw new Error('التنبيه قبل الأذان من ٠ لـ٣٠ دقيقة.');
+  return setPref('prayer_lead_min', n);
+}

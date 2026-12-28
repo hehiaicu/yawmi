@@ -5,6 +5,7 @@
 import * as db from '../db.js';
 import * as reminders from '../reminders.js';
 import * as notify from '../notify.js';
+import * as push from '../push.js';
 import { el, arNum, debounce, today } from '../util.js';
 import { toast, openSheet, sheetHeader, errMsg, busy } from '../ui.js';
 import { cardHead, emptyState, bellIcon } from './common.js';
@@ -51,14 +52,22 @@ export function mountReminders(root) {
       } catch (e) { toast(errMsg(e), { kind: 'warn' }); }
     }));
 
+    const pst = await push.status();
     const notifyCard = el('section', { class: 'card accent-purple notify-box' },
       cardHead('الإشعارات', 'purple'),
       el('div', { class: 'notify-state' },
-        el('span', { class: 'badge ' + (perm === 'granted' ? 'ok' : perm === 'denied' ? 'late' : 'purple'), text: notify.permissionText(perm) }),
-        el('span', { class: 'muted', text: perm === 'granted' ? 'التنبيه بيظهر والتطبيق مفتوح.' : '' })),
-      el('p', { class: 'muted', text: 'الإشعارات المجدولة من المتصفح مش مضمونة: لو التطبيق مقفول أو النظام وقف التاب، التنبيه ممكن مايظهرش. عشان كده أي تذكير فات موعده بيظهر هنا بعلامة «فات موعده» أول ما تفتح التطبيق.' }),
-      el('div', { class: 'row wrap' }, permBtn || el('p', { class: 'muted', text: 'عشان تسمح بالإشعارات: من المتصفح ← إعدادات الموقع ← الإشعارات ← السماح، وبعدين افتح الشاشة دي تاني.' })),
-      el('p', { class: 'muted', text: 'الإشعارات اللي توصل والتطبيق مقفول خالص محتاجة Web Push — مكانها جاهز في الكود بس لسه مش متبني.' }));
+        el('span', { class: 'badge ' + (pst.subscribed ? 'ok' : perm === 'denied' ? 'late' : 'purple'),
+          text: pst.subscribed ? 'شغالة والتطبيق مقفول' : notify.permissionText(perm) }),
+        el('span', { class: 'muted', text: pst.subscribed ? 'التذكيرات بتوصل من السيرفر.' : (perm === 'granted' ? 'التنبيه بيظهر والتطبيق مفتوح بس.' : '') })),
+      el('p', { class: 'muted', text: pst.subscribed
+        ? 'الإشعارات شغالة على الجهاز ده: بتوصل والتطبيق مقفول. لو النظام قفل التطبيق من إعدادات البطارية ممكن تتأخر، وأي تذكير فات بيفضل ظاهر هنا بعلامة «فات موعده».'
+        : 'من غير إشعارات الوصول، التنبيه بيظهر والتطبيق مفتوح بس. عشان التذكيرات توصل والتطبيق مقفول، شغّل إشعارات الوصول من الإعدادات.' }),
+      el('div', { class: 'row wrap' },
+        permBtn || el('p', { class: 'muted', text: 'عشان تسمح بالإشعارات: من المتصفح ← إعدادات الموقع ← الإشعارات ← السماح، وبعدين افتح الشاشة دي تاني.' }),
+        pst.subscribed ? null : el('button', {
+          type: 'button', class: 'btn small', text: 'إشعارات الوصول',
+          onclick: () => { location.hash = '#settings'; },
+        })));
 
     // ---------- القايمة ----------
     const rowFor = (r, late) => {

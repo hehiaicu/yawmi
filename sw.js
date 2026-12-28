@@ -2,7 +2,7 @@
 // Service worker: بيخزن ملفات التطبيق (وخطوطه) عشان يفتح أوفلاين. طلبات Supabase وAladhan بتعدي من غير كاش.
 // مع كل رفع لنسخة جديدة: غيّر VERSION، والتطبيق هيعرض «فيه نسخة جديدة — حدّث».
 
-const VERSION = 'yawmi-v2.2.1';
+const VERSION = 'yawmi-v2.3.0';
 const SHELL = [
   './',
   './index.html',
@@ -100,17 +100,28 @@ self.addEventListener('notificationclick', (e) => {
   const target = (e.notification.data && e.notification.data.url) || './#home';
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    for (const c of all) {
-      if ('focus' in c) { try { await c.focus(); } catch {} return; }
+    const mine = all.filter((c) => { try { return new URL(c.url).origin === self.location.origin; } catch { return false; } });
+    if (mine.length) {
+      const c = mine[0];
+      try { if (typeof c.navigate === 'function') await c.navigate(target); else c.postMessage({ type: 'navigate', url: target }); } catch {}
+      try { await c.focus(); } catch {}
+      return;
     }
     if (self.clients.openWindow) await self.clients.openWindow(target);
   })());
 });
 
-// ---------- Web Push (لسه مش متبني) ----------
-// المكان ده جاهز: لما يتعمل اشتراك Push في Supabase Edge Function، الإشعار هيوصل هنا
-// والتطبيق مقفول. الكود اللي تحت بيوري الإشعار على طول — من غير أي إعداد زيادة.
-// تفاصيل التفعيل: شوف js/notify.js (قسم PUSH_READY).
+// المتصفح بدّل الاشتراك لوحده: نطلب من التطبيق يحفظ الاشتراك الجديد (لو فيه تاب مفتوح)
+self.addEventListener('pushsubscriptionchange', (e) => {
+  e.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of all) { try { c.postMessage({ type: 'push-resubscribe' }); } catch {} }
+  })());
+});
+
+// ---------- Web Push ----------
+// الإشعار بيوصل من السيرفر (supabase/functions/yawmi-push) والتطبيق مقفول.
+// الـpayload: {title, body, url, tag}. الـtag بيمنع تكرار نفس الإشعار.
 self.addEventListener('push', (e) => {
   let data = {};
   try { data = e.data ? e.data.json() : {}; } catch { data = { title: 'يومي', body: e.data ? e.data.text() : '' }; }
@@ -122,6 +133,8 @@ self.addEventListener('push', (e) => {
     dir: 'rtl',
     lang: 'ar',
     tag: data.tag || undefined,
+    renotify: !!data.tag,
+    timestamp: Date.now(),
     data: { url: data.url || './#reminders' },
   }));
 });

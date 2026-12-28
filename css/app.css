@@ -613,3 +613,11 @@ input.tap-input {
 input.tap-input.tap-text {
   width: 13rem; max-width: 100%; min-height: 34px; font-size: .88rem; text-align: start;
 }
+
+/* إشعارات الوصول (Web Push) */
+.wird-row { justify-content: space-between; border-bottom: 1px solid var(--line); padding: .15rem 0; }
+.wird-row .wird-name { flex: 1; }
+.wird-row input[type=time] { flex: 0 0 auto; width: 8.5rem; }
+.lead-row { align-items: center; }
+.lead-row .lead-input { width: 5rem; flex: 0 0 auto; }
+.lead-row .lead-note { flex: 1; min-width: 0; font-size: .85rem; line-height: 1.5; }

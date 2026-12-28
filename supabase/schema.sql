@@ -313,3 +313,43 @@ create index if not exists wasted_logs_day on public.wasted_logs (user_id, occur
 -- دوال الإعداد مش لازم تتنادى من الواجهة (PostgREST بيعرض دوال public كـRPC)
 revoke execute on function public.make_sync_table(text) from public, anon, authenticated;
 revoke execute on function public.sync_guard() from public, anon, authenticated;
+
+-- ========== ١٣) push_queue — إشعارات تجريبية مجدولة (الواجهة بتضيف صف، المُرسل بيبعته) ==========
+-- الهدف: «إشعار تجريبي» يتبعت من السيرفر بعد دقيقة، عشان تقدر تقفل التطبيق وتتأكد إنه بيوصل وهو مقفول.
+-- الواجهة بتضيف صف بس (RLS: صفوفها هي). الإرسال وتحديث sent_at من الـEdge Function بالـservice_role.
+create table if not exists public.push_queue (
+  id                uuid primary key default gen_random_uuid(),
+  user_id           uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  title             text not null check (char_length(title) between 1 and 200),
+  body              text not null default '' check (char_length(body) <= 500),
+  url               text not null default './#home' check (char_length(url) <= 300),
+  fire_at           timestamptz not null,
+  sent_at           timestamptz,
+  created_at        timestamptz not null default now()
+);
+alter table public.push_queue enable row level security;
+alter table public.push_queue force row level security;
+drop policy if exists push_queue_select on public.push_queue;
+drop policy if exists push_queue_insert on public.push_queue;
+create policy push_queue_select on public.push_queue for select to authenticated using (user_id = (select auth.uid()));
+create policy push_queue_insert on public.push_queue for insert to authenticated with check (user_id = (select auth.uid()));
+revoke all on public.push_queue from anon;
+revoke update, delete, truncate on public.push_queue from authenticated;
+grant select, insert on public.push_queue to authenticated;
+create index if not exists push_queue_due on public.push_queue (fire_at) where sent_at is null;
+
+-- ========== ١٤) push_config — مفاتيح الإرسال (السيرفر بس، مفيش أي وصول من الواجهة) ==========
+--  vapid: { public, private, subject } — المفتاح الخاص بيفضل هنا، عمره ما بيوصل للواجهة ولا للريبو.
+--  cron:  { key } — المُرسل بيقبل الطلب بس لو الهيدر x-yawmi-cron مطابق، فمفيش حد برّه يقدر يشغّله.
+-- RLS مفعّل ومفيش أي policy: مفيش وصول غير بالـservice_role (وبالتالي الـEdge Function والـcron).
+create table if not exists public.push_config (
+  id                text primary key,
+  value             jsonb not null,
+  created_at        timestamptz not null default now()
+);
+alter table public.push_config enable row level security;
+alter table public.push_config force row level security;
+revoke all on public.push_config from anon, authenticated;
+-- الـservice_role (الـEdge Function) هو الوحيد اللي بيقرا ويكتب هنا
+grant select, insert, update, delete on public.push_config to service_role;
+grant select, insert, update, delete on public.push_queue to service_role;

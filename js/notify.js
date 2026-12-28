@@ -5,9 +5,12 @@
 // مش مضمونة. لو التطبيق مقفول أو النظام قتل التاب، مفيش حاجة هتتفتح لوحدها.
 // اللي مضمون: التطبيق بيقارن المواعيد بساعته كل ما يفتح، وبيوري «فات موعده» على اللي فات.
 //
-// Web Push (يوصّل الإشعار والتطبيق مقفول) لسه مش متبني — مكانه واضح تحت في PUSH_READY.
+// Web Push (يوصّل الإشعار والتطبيق مقفول) متبني: الاشتراك في js/push.js، والإرسال على السيرفر
+// (supabase/functions/yawmi-push + cron كل دقيقة). اللي هنا بيفضل شغال زي ما هو: إشعار فوري
+// والتطبيق مفتوح، وده اللي بيغطي أي تأخير أو إشعار الـpush اللي النظام منعه.
 
 import * as db from './db.js';
+import * as push from './push.js';
 
 const SOURCES = new Map(); // name -> async () => [{key, title, body, at, url}]
 const FIRED_MEM = new Set();
@@ -144,17 +147,14 @@ export async function reschedule() {
   await tick();
 }
 
-// ---------- Web Push: مكانه، لسه مش متبني ----------
-// عشان الإشعار يوصل والتطبيق مقفول خالص، محتاجين ٤ حاجات (كلها موجودة في الـschema إلا الدالة):
-//   1) مفتاح VAPID عام يتحط هنا، والخاص يتحفظ في Supabase كـsecret (مش في الواجهة أبدًا).
-//   2) subscription = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })
-//      ويتحفظ في جدول push_subscriptions (endpoint / p256dh / auth) — الجدول موجود ومتزامن بالفعل.
-//   3) Edge Function في Supabase بتشتغل كل دقيقة (cron): تقرا reminders المستحقة، تكتب في reminder_sends
-//      (الـunique بيمنع التكرار)، وتبعت push لكل اشتراك.
-//   4) sw.js فيه listener للحدث 'push' جاهز — بيوري الإشعار ويحدّثه لو التطبيق مفتوح.
-// لما التلاتة دول يتعملوا: بدّل PUSH_READY لـtrue واملا enablePush تحت.
-export const PUSH_READY = false;
+// ---------- Web Push: الإشعار والتطبيق مقفول ----------
+// الاشتراك والمفتاح العام في js/push.js. الإرسال نفسه على السيرفر: Edge Function بتشتغل
+// من cron كل دقيقة، بتقرا التذكيرات المستحقة والورد والصلوات، وبتكتب في reminder_sends
+// (الـunique بيمنع التكرار) وبعدين بتبعت push لكل اشتراك.
+// sw.js فيه listener للحدث 'push' بيوري الإشعار، و'notificationclick' بيفتح الشاشة الصح.
+export const PUSH_READY = true;
 
 export async function enablePush() {
-  throw new Error('Web Push لسه مش متبني في النسخة دي — الإشعارات شغالة والتطبيق مفتوح بس.');
+  const sub = await push.enable();
+  return !!sub;
 }

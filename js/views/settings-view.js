@@ -4,6 +4,8 @@
 import * as auth from '../auth.js';
 import * as sync from '../sync.js';
 import * as backup from '../backup.js';
+import * as push from '../push.js';
+import * as worship from '../worship.js';
 import * as db from '../db.js';
 import { configError } from '../config.js';
 import { el, timeLabel, arNum } from '../util.js';
@@ -22,10 +24,11 @@ const STATUS_TEXT = {
 
 export function mountSettings(root) {
   const accountBox = el('section', { class: 'card' });
+  const notifyBox = el('section', { class: 'card accent-purple' });
   const syncBox = el('section', { class: 'card' });
   const dataBox = el('section', { class: 'card' });
   const aboutBox = el('section', { class: 'card muted-card' });
-  root.replaceChildren(el('div', { class: 'settings' }, accountBox, syncBox, dataBox, aboutBox));
+  root.replaceChildren(el('div', { class: 'settings' }, accountBox, notifyBox, syncBox, dataBox, aboutBox));
 
   // ---------- الحساب ----------
   const drawAccount = () => {
@@ -68,6 +71,93 @@ export function mountSettings(root) {
     accountBox.replaceChildren(el('h2', { text: 'الحساب' }),
       el('p', { class: 'muted', text: 'الدخول بنفس الحساب على الموبايل والكمبيوتر هو اللي بيخلي البيانات واحدة على الاتنين.' }),
       form);
+  };
+
+  // ---------- الإشعارات والتطبيق مقفول ----------
+  const drawNotify = async () => {
+    const st = await push.status();
+    const lead = await worship.getPrayerLead();
+    const wrem = await worship.getWirdReminders();
+
+    const mainBtn = el('button', {
+      type: 'button', class: 'btn' + (st.subscribed ? '' : ' primary'),
+      text: st.subscribed ? 'اقفل إشعارات الوصول' : 'شغّل إشعارات الوصول',
+    });
+    mainBtn.addEventListener('click', busy(mainBtn, async () => {
+      if (st.subscribed) { await push.disable(); toast('اتقفلت على الجهاز ده'); }
+      else {
+        await push.enable();
+        await worship.ensureWirdReminders();
+        const st2 = await sync.syncNow().then(() => sync.getState()).catch(() => null);
+        if (st2 && st2.status !== 'ok') {
+          toast('الاشتراك اتحفظ على الجهاز، بس المزامنة مش ناجحة — الإشعارات هتشتغل أول ما يتزامن.', { kind: 'warn', ms: 8000 });
+        } else {
+          toast('تمام — الإشعارات هتوصل والتطبيق مقفول', { kind: 'ok' });
+        }
+      }
+      drawNotify();
+    }));
+
+    const testBtn = el('button', { type: 'button', class: 'btn small', text: 'إشعار تجريبي (بعد دقيقة)' });
+    testBtn.addEventListener('click', busy(testBtn, async () => {
+      const at = await push.test(60);
+      const d = new Date(at);
+      toast('اتجدول ' + d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) + ' — اقفل التطبيق واستنى', { kind: 'ok', ms: 8000 });
+    }));
+
+    const leadInput = el('input', {
+      type: 'number', min: '0', max: '30', step: '1', value: String(lead),
+      'aria-label': 'التنبيه قبل الأذان بالدقايق', class: 'lead-input',
+    });
+    leadInput.addEventListener('change', busy(leadInput, async () => {
+      const n = await worship.setPrayerLead(leadInput.value);
+      leadInput.value = String(n);
+      toast('اتظبط: ' + arNum(n) + ' دقيقة قبل الأذان', { kind: 'ok' });
+    }));
+
+    const counts = wrem.reduce((m, x) => { m[x.kind] = (m[x.kind] || 0) + 1; return m; }, {});
+    const seen = {};
+    const labelOf = (kind) => {
+      const base = worship.wirdLabel(kind);
+      if (counts[kind] < 2) return base;
+      seen[kind] = (seen[kind] || 0) + 1;
+      return `${base} ${arNum(seen[kind])}`;
+    };
+    const BELL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>';
+
+    const wirdRows = wrem.map((w, i) => {
+      const label = labelOf(w.kind);
+      const time = el('input', { type: 'time', value: w.at, 'aria-label': 'موعد ' + label });
+      const bell = el('button', {
+        type: 'button', class: 'bell' + (w.on ? ' on' : ''), 'aria-pressed': w.on ? 'true' : 'false',
+        'aria-label': (w.on ? 'اقفل تنبيه ' : 'شغّل تنبيه ') + label,
+      });
+      bell.innerHTML = BELL_SVG;
+      const commit = async (patch) => {
+        const list = (await worship.getWirdReminders()).map((x, j) => (j === i ? { ...x, ...patch } : x));
+        await worship.setWirdReminders(list);
+        await drawNotify();
+      };
+      time.addEventListener('change', busy(time, async () => {
+        if (!/^\d{2}:\d{2}$/.test(time.value)) { time.value = w.at; return; }
+        await commit({ at: time.value });
+      }));
+      bell.addEventListener('click', busy(bell, () => commit({ on: !w.on })));
+      return el('div', { class: 'row wird-row' }, el('span', { class: 'wird-name', text: label }), time, bell);
+    });
+
+    notifyBox.replaceChildren(
+      el('div', { class: 'card-head' },
+        el('h2', { text: 'الإشعارات والتطبيق مقفول' }),
+        el('span', { class: 'badge ' + (st.subscribed ? 'ok' : 'purple'), text: st.subscribed ? 'شغالة على الجهاز ده' : 'مقفولة على الجهاز ده' })),
+      el('p', { class: 'muted', text: push.statusText(st) }),
+      el('div', { class: 'row wrap' }, mainBtn, st.subscribed ? testBtn : null),
+      el('p', { class: 'hint', text: 'الإشعار بيوصل والتطبيق مقفول لما: الإذن ممنوح + الجهاز مشترك + الاشتراك اتزامن مع حسابك. لو الموبايل قفل التطبيق من إعدادات البطارية، أو الإشعارات مقفولة من النظام، ممكن ما يوصلش — وأي تذكير فات بيفضل ظاهر «فات موعده» أول ما تفتح التطبيق.' }),
+      el('h3', { text: 'قبل الأذان' }),
+      el('div', { class: 'row lead-row' }, leadInput, el('span', { class: 'muted lead-note', text: 'دقيقة قبل كل صلاة. تنبيه كل صلاة بيتقفل من «عبادتي».' })),
+      el('h3', { text: 'تذكيرات الورد' }),
+      ...wirdRows,
+      el('p', { class: 'hint', text: 'المواعيد دي بيبعتها السيرفر — مش محتاجة التطبيق يكون مفتوح.' }));
   };
 
   // ---------- المزامنة ----------
@@ -135,7 +225,8 @@ export function mountSettings(root) {
   })();
 
   drawAccount();
-  const offA = auth.onAuth(drawAccount);
+  drawNotify().catch((e) => console.warn('notify card', e));
+  const offA = auth.onAuth(() => { drawAccount(); drawNotify().catch(() => {}); });
   const offS = sync.onState(drawSync);
   return () => { offA(); offS(); };
 }

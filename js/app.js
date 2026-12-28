@@ -10,6 +10,7 @@ import * as reminders from './reminders.js';
 import * as worship from './worship.js';
 import * as recurring from './recurring.js';
 import * as notify from './notify.js';
+import * as push from './push.js';
 import { mountHome } from './views/home-view.js';
 import { mountTasks } from './views/tasks-view.js';
 import { mountGoals } from './views/goals-view.js';
@@ -101,6 +102,11 @@ async function registerSW() {
       const w = reg.installing;
       if (!w) return;
       w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) offer(w); });
+    });
+    navigator.serviceWorker.addEventListener('message', (ev) => {
+      if (!ev.data) return;
+      if (ev.data.type === 'navigate' && ev.data.url) location.hash = String(ev.data.url).replace(/^\.?\/?/, '');
+      if (ev.data.type === 'push-resubscribe') push.refreshRow().catch((e) => console.warn('push resubscribe', e));
     });
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
