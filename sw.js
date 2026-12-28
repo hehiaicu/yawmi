@@ -1,8 +1,17 @@
 // sw.js
 // Service worker: بيخزن ملفات التطبيق (وخطوطه) عشان يفتح أوفلاين. طلبات Supabase وAladhan بتعدي من غير كاش.
 // مع كل رفع لنسخة جديدة: غيّر VERSION، والتطبيق هيعرض «فيه نسخة جديدة — حدّث».
+//
+// قواعد الفتح:
+//  - فتح صفحة (navigate): شبكة بمهلة ٣ ثواني، ولو الشبكة بطيئة أو مقطوعة بيفتح من الكاش
+//    (أي مسار جوّه التطبيق بيرجع index.html من الكاش).
+//  - ملفات التطبيق الأساسية: من الكاش الأول، ولو مش موجودة من الشبكة.
+//  - أي ملف تاني على نفس الأصل: شبكة بمهلة، وبعدها الكاش.
+// التثبيت بيمشي ملف ملف، فملف واحد بايظ مايمنعش تثبيت الباقي، ومسح النسخ القديمة مش بيحصل
+// غير لما النسخة الجديدة يبقى عندها الأساسيات (index.html + js/app.js).
 
-const VERSION = 'yawmi-v2.3.0';
+const VERSION = 'yawmi-v2.3.1';
+const NET_TIMEOUT_MS = 3000;
 const SHELL = [
   './',
   './index.html',
@@ -29,6 +38,7 @@ const SHELL = [
   './js/notify.js',
   './js/prayer-calc.js',
   './js/prefs.js',
+  './js/push.js',
   './js/recurring.js',
   './js/reminders.js',
   './js/rows.js',
@@ -55,14 +65,50 @@ const SHELL = [
 ];
 
 const SHELL_PATHS = new Set(SHELL.map((u) => new URL(u, self.location.href).pathname));
+const INDEX_URL = new URL('./index.html', self.location.href).pathname;
+
+// لو الصفحة اتفتحت من مسار جوّه مسار (زي /deep/link)، مسارات الملفات النسبية بتبقى /deep/js/app.js.
+// الخريطة دي بترجّع المسار لملف التطبيق الأصلي بدل ما الطلب يروح للشبكة ويفشل.
+const SHELL_SUFFIX = SHELL.map((u) => {
+  const p = new URL(u, self.location.href).pathname;
+  const cut = p.indexOf('/', 1);
+  return [cut > 0 ? p.slice(cut) : p, u];
+});
+
+function shellFor(pathname) {
+  if (SHELL_PATHS.has(pathname)) return pathname;
+  let best = null;
+  for (const [suffix, url] of SHELL_SUFFIX) {
+    if (suffix.length > 1 && pathname.endsWith(suffix) && (!best || suffix.length > best[0].length)) best = [suffix, url];
+  }
+  return best ? best[1] : null;
+}
+
+const timeout = (ms) => new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms));
+const fetchWithTimeout = (req, ms = NET_TIMEOUT_MS) => Promise.race([fetch(req), timeout(ms)]);
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))));
+  e.waitUntil((async () => {
+    const cache = await caches.open(VERSION);
+    // ملف ملف: لو واحد فشل، الباقي بيتخزن والتطبيق يفضل شغال
+    await Promise.all(SHELL.map(async (u) => {
+      try {
+        const res = await fetch(new Request(u, { cache: 'reload' }));
+        if (res && res.ok) await cache.put(u, res);
+      } catch (err) { /* هيتجاب أول ما الشبكة ترجع */ }
+    }));
+  })());
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k !== VERSION) await caches.delete(k);
+    const mine = await caches.open(VERSION);
+    const hasIndex = await mine.match('./index.html');
+    const hasApp = await mine.match('./js/app.js');
+    // بنمسح النسخ القديمة بس لو الجديدة كاملة الأساسيات — عشان مانسيبش التطبيق من غير كاش
+    if (hasIndex && hasApp) {
+      for (const k of await caches.keys()) if (k !== VERSION) await caches.delete(k);
+    }
     await self.clients.claim();
   })());
 });
@@ -77,19 +123,49 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // Supabase وAladhan وأي حاجة برا: من غير كاش
 
+  // فتح صفحة: شبكة بمهلة، وبعدها الكاش (أي مسار بيرجع index.html)
   if (req.mode === 'navigate') {
     e.respondWith((async () => {
       const cache = await caches.open(VERSION);
-      return (await cache.match('./index.html')) || fetch(req);
+      try {
+        const res = await fetchWithTimeout(req);
+        if (res && res.ok) { cache.put('./index.html', res.clone()); return res; }
+        throw new Error('bad response');
+      } catch {
+        const hit = await cache.match('./index.html') || await cache.match(INDEX_URL);
+        if (hit) return hit;
+        return fetch(req);
+      }
     })());
     return;
   }
 
-  // ملفات التطبيق بس بتتخدم من الكاش. أي طلب تاني (بيانات، API) بيروح للشبكة دايمًا.
-  if (!SHELL_PATHS.has(url.pathname)) return;
+  // ملفات التطبيق: كاش الأول
+  const shell = shellFor(url.pathname);
+  if (shell) {
+    e.respondWith((async () => {
+      const cache = await caches.open(VERSION);
+      const hit = await cache.match(shell, { ignoreSearch: true });
+      if (hit) return hit;
+      const res = await fetchWithTimeout(req);
+      if (res && res.ok) cache.put(shell, res.clone());
+      return res;
+    })());
+    return;
+  }
+
+  // أي طلب تاني على نفس الأصل (ملف جديد مثلًا): شبكة بمهلة، وبعدها الكاش
   e.respondWith((async () => {
     const cache = await caches.open(VERSION);
-    return (await cache.match(req, { ignoreSearch: true })) || fetch(req);
+    try {
+      const res = await fetchWithTimeout(req);
+      if (res && res.ok) cache.put(req, res.clone());
+      return res;
+    } catch (err) {
+      const hit = await cache.match(req, { ignoreSearch: true });
+      if (hit) return hit;
+      throw err;
+    }
   })());
 });
 
