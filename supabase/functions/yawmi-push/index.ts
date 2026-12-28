@@ -24,8 +24,17 @@ const PRAYER_LATE_MS = 5 * 60e3;  // صلاة أقدم من ٥ دقايق مات
 const REST = (p: string) => `${SUPABASE_URL}/rest/v1/${p}`;
 const H = () => ({ apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, 'Content-Type': 'application/json' });
 
+// CORS: التطبيق على hehiaicu.github.io بينادي الدالة من المتصفح، فمحتاجة تسمح للـorigin
+// وتجاوب على طلب الـpreflight (هيدر apikey بيعمل preflight).
+const CORS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-yawmi-cron',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Max-Age': '86400',
+};
+
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' } });
 
 async function q(path: string, init: RequestInit = {}): Promise<any> {
   const res = await fetch(REST(path), { ...init, headers: { ...H(), ...((init.headers as Record<string, string>) || {}) } });
@@ -257,6 +266,8 @@ async function sendTo(subs: Sub[], payload: Record<string, unknown>) {
 // ---------- التشغيل ----------
 Deno.serve(async (req) => {
   const url = new URL(req.url);
+
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 
   if (req.method === 'GET' && url.searchParams.get('op') === 'key') {
     try {
