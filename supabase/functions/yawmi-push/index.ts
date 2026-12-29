@@ -2,7 +2,7 @@
 // مُرسل إشعارات «يومي» — Web Push والتطبيق مقفول.
 //
 // بيشتغل من cron كل دقيقة (شوف supabase/push-setup.sql). كل تشغيل:
-//   ١) بيقرا التذكيرات المستحقة، وإشعارات push_queue التجريبية، وتذكيرات الورد، ومواقيت الصلوات.
+//   ١) بيقرا التذكيرات المستحقة، وتذكيرات المهام، وإشعارات push_queue التجريبية، وتذكيرات الورد، ومواقيت الصلوات.
 //   ٢) بيحجز كل إشعار في reminder_sends (الـprimary key بيمنع التكرار لو التشغيل اتكرر).
 //   ٣) بيبعت push لكل اشتراك في push_subscriptions، وبيعلّم الاشتراك الميت (404/410) كـdeleted.
 //
@@ -338,6 +338,51 @@ Deno.serve(async (req) => {
           tag: `reminder:${r.id}:${r.remind_at}`,
         },
       });
+    }
+
+    // ١.٥) تذكيرات المهام — الأوقات محفوظة على صف المهمة نفسه (remind_times) على يوم due_date
+    //      بالتوقيت المحلي بتاعه، وremind_every_min = تذكير كل N دقيقة لحد ما المهمة تتعمل.
+    //      المهمة اللي اتعلّمت خلصت أو اتحذفت مش بتوصل (الفلتر في الاستعلام).
+    const dayFrom = localDay('UTC', new Date(now - 2 * 864e5));
+    const dayTo = localDay('UTC', new Date(now + 2 * 864e5));
+    const tRows: any[] = (await q(
+      `tasks?select=id,user_id,title,due_date,remind_times,remind_every_min&deleted=eq.false&completed_at=is.null&remind_times=not.is.null&due_date=gte.${encodeURIComponent(dayFrom)}&due_date=lte.${encodeURIComponent(dayTo)}`,
+    )) || [];
+    for (const t of tRows) {
+      if (!byUser.has(t.user_id)) continue;
+      const p = prefs.get(t.user_id) || {};
+      const tz = (p.worship_location && p.worship_location.tz) || 'Africa/Cairo';
+      const times: string[] = Array.isArray(t.remind_times) ? t.remind_times.slice(0, 8) : [];
+      const every = Number.isFinite(Number(t.remind_every_min)) ? Math.trunc(Number(t.remind_every_min)) : 0;
+      const fires: number[] = [];
+      for (const hm of times) {
+        const at = zonedTimeToDate(t.due_date, hm, tz);
+        if (!at) continue;
+        const f = at.getTime();
+        if (f <= now && now - f <= WINDOW_MS) fires.push(f);
+        if (every >= 5) {
+          for (let k = 1; k <= 6; k++) {
+            const g = f + k * every * 60e3;
+            if (g > now) break;
+            if (now - g <= WINDOW_MS) fires.push(g);
+          }
+        }
+      }
+      for (const f of fires) {
+        const at = new Date(f);
+        items.push({
+          id: await stableUuid(`taskrem:${t.id}:${at.toISOString()}`),
+          userId: t.user_id,
+          fireAt: at.toISOString(),
+          kind: 'task',
+          payload: {
+            title: t.title,
+            body: `تذكير مهمة · ${fmtTime(tz, at)}`,
+            url: './#tasks',
+            tag: `task:${t.id}:${at.toISOString()}`,
+          },
+        });
+      }
     }
 
     // ٢) إشعارات تجريبية مجدولة من التطبيق

@@ -6,6 +6,7 @@ import * as goals from '../goals.js';
 import * as db from '../db.js';
 import { el, today, addDays, dayLabel, daysBetween, arNum } from '../util.js';
 import { toast, openSheet, sheetHeader, errMsg, busy } from '../ui.js';
+import * as tr from '../task-reminders.js';
 
 const PRI = [
   { v: 0, label: 'بدون' },
@@ -23,7 +24,7 @@ function recurText(r) {
   return `كل ${arNum(r.interval)} ${{ daily: 'أيام', weekly: 'أسابيع', monthly: 'شهور' }[r.freq]}`;
 }
 
-const state = { cat: 'all', showDone: false, quickDue: 'none' };
+const state = { cat: 'all', showDone: false, quickDue: 'none', quickRemind: { times: null, every: null } };
 
 export function mountTasks(root) {
   const listBox = el('div', { class: 'task-list' });
@@ -51,9 +52,25 @@ export function mountTasks(root) {
   };
   drawDue();
 
+  // ---------- وقت وتذكير: السطر نفسه بيتداس، مفيش زرار تعديل ----------
+  const remindRow = el('button', { type: 'button', class: 'remind-row', 'aria-label': 'وقت وتذكير' });
+  const drawRemind = () => drawRemindRow(remindRow, state.quickRemind);
+  drawRemind();
+  remindRow.addEventListener('click', () => openRemindSheet({
+    times: state.quickRemind.times,
+    every: state.quickRemind.every,
+    due: state.quickDue,
+    onSave: (v) => {
+      state.quickRemind = v;
+      if (v.times && state.quickDue === 'none') { state.quickDue = 'today'; drawDue(); }
+      drawRemind();
+    },
+  }));
+
   const form = el('form', { class: 'quick-add' },
     hint,
     dueChips,
+    remindRow,
     el('div', { class: 'qa-row' }, input, mic, addBtn));
 
   form.addEventListener('submit', busy(addBtn, async (e) => {
@@ -61,9 +78,14 @@ export function mountTasks(root) {
     const title = input.value.trim();
     if (!title) { input.focus(); return; }
     const due = state.quickDue === 'today' ? today() : state.quickDue === 'tomorrow' ? addDays(today(), 1) : null;
-    await tasks.addTask({ title, due_date: due, category_id: state.cat !== 'all' ? state.cat : null });
+    await tasks.addTask({
+      title, due_date: due, category_id: state.cat !== 'all' ? state.cat : null,
+      remind_times: state.quickRemind.times, remind_every_min: state.quickRemind.every,
+    });
     input.value = '';
     hint.hidden = true;
+    state.quickRemind = { times: null, every: null };
+    drawRemind();
     input.focus();
   }));
 
@@ -239,6 +261,11 @@ function taskRow(t, subs, catName) {
   if (t.category_id && catName[t.category_id]) meta.push(el('span', { class: 'badge cat', text: catName[t.category_id] }));
   if (liveSubs.length) meta.push(el('span', { class: 'badge', text: `مهام فرعية ${arNum(doneSubs)}/${arNum(liveSubs.length)}` }));
   if (t.postponed_count >= 3 && !t.completed_at) meta.push(el('span', { class: 'badge warn', text: `اتأجلت ${arNum(t.postponed_count)} مرات` }));
+  const rem = tr.remindBadges(t);
+  if (rem.length) {
+    meta.unshift(...rem.map((b) => el('span', { class: 'badge ' + b.kind },
+      el('span', { class: 'clk' }, clockIcon(12)), b.text)));
+  }
 
   return el('li', { class: 'task' + (t.completed_at ? ' is-done' : '') + (t.priority === 3 ? ' p3' : '') + (t.goal_day_id ? ' from-goal' : '') },
     el('button', {
@@ -280,6 +307,15 @@ async function openEditor(id) {
     el('button', { type: 'button', class: 'chip', text: 'النهارده', onclick: () => setDue(today()) }),
     el('button', { type: 'button', class: 'chip', text: 'بكرة', onclick: () => setDue(addDays(today(), 1)) }),
     el('button', { type: 'button', class: 'chip', text: 'مسح', onclick: () => setDue('') }));
+
+  // وقت وتذكير جوه المهمة نفسها: نفس السطر، وبيتحفظ مع «حفظ» زي باقي الحقول
+  let rem = { times: tr.cleanTimes(t.remind_times), every: tr.cleanEvery(t.remind_every_min) };
+  const remRow = el('button', { type: 'button', class: 'remind-row', 'aria-label': 'وقت وتذكير' });
+  drawRemindRow(remRow, rem);
+  remRow.addEventListener('click', () => openRemindSheet({
+    times: rem.times, every: rem.every, due: due.value,
+    onSave: (v) => { rem = v; mark(); drawRemindRow(remRow, rem); },
+  }));
 
   const unitTxt = el('span');
   const drawUnit = () => { unitTxt.textContent = ' ' + ({ daily: 'يوم', weekly: 'أسبوع', monthly: 'شهر' }[freq.value] || ''); };
@@ -352,6 +388,8 @@ async function openEditor(id) {
     due_date: due.value || null,
     recur: freq.value ? { freq: freq.value, interval: Math.max(1, Math.min(365, Math.trunc(Number(interval.value) || 1))) } : null,
     category_id: cat.value && cat.value !== '__new' ? cat.value : null,
+    remind_times: rem.times,
+    remind_every_min: rem.every,
   });
 
   const saveBtn = el('button', { type: 'button', class: 'btn primary grow', text: 'حفظ' });
@@ -399,6 +437,7 @@ async function openEditor(id) {
       notes,
       el('div', { class: 'field' }, el('span', { class: 'label', text: 'الأولوية' }), priBox),
       el('div', { class: 'field' }, el('span', { class: 'label', text: 'التاريخ' }), dueRow),
+      remRow,
       t.parent_id ? null : el('div', { class: 'field' }, el('span', { class: 'label', text: 'التكرار' }), recurRow),
       el('div', { class: 'field' }, el('span', { class: 'label', text: 'التصنيف' }), cat),
       t.parent_id ? null : el('div', { class: 'field' }, el('span', { class: 'label', text: 'مهام فرعية' }), subList, subForm),
@@ -429,5 +468,156 @@ function micIcon() {
   const p2 = document.createElementNS(ns, 'path');
   p2.setAttribute('d', 'M12 19v3');
   svg.append(r, p1, p2);
+  return svg;
+}
+
+// ---------- وقت وتذكير: السطر المشترك ----------
+function drawRemindRow(btn, val) {
+  const summary = tr.remindSummary({ remind_times: val.times, remind_every_min: val.every });
+  btn.className = 'remind-row' + (summary ? ' has' : '');
+  btn.replaceChildren(
+    el('span', { class: 'ric' }, clockIcon(19)),
+    el('span', { class: 'rt', text: 'وقت وتذكير' }),
+    el('span', { class: 'rv', text: summary || 'بدون وقت' }),
+  );
+}
+
+function pad2(n) { return String(n).padStart(2, '0'); }
+
+function hhmm(total) {
+  const t = ((total % 1440) + 1440) % 1440;
+  return `${pad2(Math.floor(t / 60))}:${pad2(t % 60)}`;
+}
+
+// ---------- لوحة وقت وتذكير ----------
+// نفس اللوحة في الإضافة السريعة وفي تعديل المهمة: اختيار «تذكير واحد / أكتر من وقت»،
+// الوقت نفسه بيتظبط بالدوس عليه (منتقي الوقت الأصلي)، و«+ وقت تاني» بضغطة.
+function openRemindSheet({ times, every, due, onSave }) {
+  const dueDay = due === 'today' ? today()
+    : due === 'tomorrow' ? addDays(today(), 1)
+      : (due && /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : today());
+  let list = tr.cleanTimes(times) || tr.defaultTimes(dueDay);
+  let rep = tr.cleanEvery(every);
+
+  const segOne = el('button', { type: 'button', class: 'seg-btn', role: 'radio', text: 'تذكير واحد' });
+  const segMany = el('button', { type: 'button', class: 'seg-btn', role: 'radio', text: 'أكتر من وقت' });
+  const seg = el('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'نوع التذكير' }, segOne, segMany);
+  const timeField = el('div', { class: 'field' });
+  const addBtn = el('button', { type: 'button', class: 'chip add2', text: '+ وقت تاني' });
+  const chk = el('input', { type: 'checkbox' });
+  const repN = el('b');
+  const repRow = el('label', { class: 'check-row' }, chk,
+    el('span', {}, 'وكرّرها كل ', repN, ' دقيقة لحد ما أخلّصها'));
+  const repChips = el('div', { class: 'chips small', role: 'radiogroup', 'aria-label': 'كل كام دقيقة' });
+
+  const nextTime = () => {
+    const last = tr.parseHHMM(list[list.length - 1]) || { h: 9, m: 0 };
+    let total = last.h * 60 + last.m;
+    for (let i = 0; i < 48; i++) {
+      total += 30;
+      const s = hhmm(total);
+      if (!list.includes(s)) return s;
+    }
+    return '09:00';
+  };
+
+  const draw = () => {
+    const multi = list.length > 1;
+    segOne.className = 'seg-btn' + (multi ? '' : ' on');
+    segMany.className = 'seg-btn' + (multi ? ' on' : '');
+    segOne.setAttribute('aria-checked', String(!multi));
+    segMany.setAttribute('aria-checked', String(multi));
+
+    const rows = list.map((tm, i) => {
+      const pick = el('input', { type: 'time', class: 'tin', value: tm, 'aria-label': 'وقت التذكير' });
+      pick.addEventListener('change', () => {
+        const v = tr.cleanTimes([pick.value]);
+        if (!v) { pick.value = tm; return; }
+        const copy = list.slice();
+        copy[i] = v[0];
+        list = tr.cleanTimes(copy) || list;
+        draw();
+      });
+      return el('div', { class: 'rtime' },
+        el('span', { class: 'tt', text: tr.fmtHHMM(tm) }),
+        pick,
+        el('button', {
+          type: 'button', class: 'icon-btn rm', 'aria-label': 'امسح الوقت', text: '✕',
+          onclick: () => {
+            list = list.filter((_, k) => k !== i);
+            if (!list.length) list = tr.defaultTimes(dueDay);
+            draw();
+          },
+        }));
+    });
+
+    timeField.replaceChildren(
+      el('span', { class: 'label' }, 'المواعيد ', el('span', { class: 'muted', text: '· ' + dayLabel(dueDay) })),
+      ...rows,
+      addBtn,
+    );
+
+    chk.checked = !!rep;
+    repN.textContent = arNum(rep || 15);
+    repChips.hidden = !rep;
+    repChips.replaceChildren(...tr.EVERY_CHOICES.map((n) => el('button', {
+      type: 'button', class: 'chip' + (rep === n ? ' on' : ''), role: 'radio',
+      'aria-checked': String(rep === n), text: `${arNum(n)} دقيقة`,
+      onclick: () => { rep = n; draw(); },
+    })));
+  };
+
+  segOne.addEventListener('click', () => { list = [list[0]]; draw(); });
+  segMany.addEventListener('click', () => {
+    if (list.length > 1) return;
+    list = tr.cleanTimes([...list, nextTime()]) || list;
+    draw();
+  });
+  addBtn.addEventListener('click', () => {
+    if (list.length >= tr.MAX_TIMES) { toast(`أقصى ${arNum(tr.MAX_TIMES)} أوقات للمهمة الواحدة`); return; }
+    list = tr.cleanTimes([...list, nextTime()]) || list;
+    draw();
+  });
+  chk.addEventListener('change', () => { rep = chk.checked ? (rep || 15) : null; draw(); });
+  draw();
+
+  const doneBtn = el('button', { type: 'button', class: 'btn primary grow', text: 'تم' });
+  const clearBtn = el('button', { type: 'button', class: 'btn', text: 'مسح التذكيرات' });
+
+  openSheet((closeFn) => {
+    doneBtn.addEventListener('click', () => {
+      const clean = tr.cleanTimes(list);
+      onSave({ times: clean, every: clean ? rep : null });
+      closeFn(true);
+    });
+    clearBtn.addEventListener('click', () => { onSave({ times: null, every: null }); closeFn(true); });
+    return el('div', { class: 'sheet-body' },
+      sheetHeader('وقت وتذكير', closeFn),
+      seg,
+      timeField,
+      repRow,
+      repChips,
+      el('div', { class: 'actions' }, doneBtn, clearBtn),
+      el('p', { class: 'sheet-note', text: 'الإشعار بيوصل والتطبيق مقفول. التكرار بيقف أول ما تعلّم المهمة خلصت.' }));
+  }, null, 'remindSheet');
+}
+
+function clockIcon(size) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size || 20));
+  svg.setAttribute('height', String(size || 20));
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2.1');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const c = document.createElementNS(ns, 'circle');
+  c.setAttribute('cx', '12'); c.setAttribute('cy', '12'); c.setAttribute('r', '9');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', 'M12 7.5V12l3 1.8');
+  svg.append(c, path);
   return svg;
 }

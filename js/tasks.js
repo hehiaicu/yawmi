@@ -3,6 +3,7 @@
 
 import * as db from './db.js';
 import { uuid, stableId, isUuid, nextStamp, nowISO, today, addDays, addMonths, parseYMD, daysBetween } from './util.js';
+import { cleanTimes, cleanEvery, resolveDue } from './task-reminders.js';
 
 const T = 'tasks';
 const C = 'categories';
@@ -64,6 +65,10 @@ export async function addTask(fields, fixedId) {
   const recur = validRecur(fields.recur);
   let due = fields.due_date && parseYMD(fields.due_date) ? fields.due_date : null;
   if (recur && !due) due = today();
+  // وقت وتذكير: التذكير مالوش معنى من غير يوم، فالمهمة بتاخد تاريخ (النهارده، أو بكرة لو الوقت عدّى)
+  const remind_times = cleanTimes(fields.remind_times);
+  const remind_every_min = remind_times ? cleanEvery(fields.remind_every_min) : null;
+  if (remind_times) due = resolveDue(remind_times, due);
   const id = isUuid(fixedId) ? fixedId : uuid();
   const row = await stamp({
     id, title,
@@ -77,6 +82,8 @@ export async function addTask(fields, fixedId) {
     goal_day_id: fields.goal_day_id || null,
     completed_at: null,
     postponed_count: 0,
+    remind_times,
+    remind_every_min,
     deleted: false,
   });
   await db.saveLocal(T, [row]);
@@ -96,6 +103,12 @@ export async function updateTask(id, patch) {
   }
   if (next.recur && !next.due_date) next.due_date = today();
   if ('priority' in patch && ![0, 1, 2, 3].includes(next.priority)) next.priority = 0;
+  if ('remind_times' in patch) {
+    next.remind_times = cleanTimes(patch.remind_times);
+    if (!next.remind_times) next.remind_every_min = null;
+  }
+  if ('remind_every_min' in patch) next.remind_every_min = next.remind_times ? cleanEvery(patch.remind_every_min) : null;
+  if (next.remind_times && !next.due_date) next.due_date = resolveDue(next.remind_times, null);
   const row = await stamp(next, prev);
   await db.saveLocal(T, [row]);
   return row;

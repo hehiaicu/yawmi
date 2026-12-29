@@ -45,7 +45,7 @@
   --radius-sm: 12px;
   --shadow: 0 1px 2px rgba(24, 39, 30, .05), 0 10px 24px -18px rgba(24, 39, 30, .35);
   --nav-h: 64px;
-  --qa-h: 120px;
+  --qa-h: 176px;   /* شريط الإضافة بقى فيه سطر «وقت وتذكير» */
   --safe-b: env(safe-area-inset-bottom, 0px);
 
   font-family: 'IBM Plex Sans Arabic', 'Cairo', system-ui, 'Segoe UI', Tahoma, 'Noto Sans Arabic', sans-serif;
@@ -318,6 +318,43 @@ ul.tasks, ul.subs, ul.snaps, ul.plain { list-style: none; margin: 0; padding: 0;
 .mic { font-size: 1.2rem; background: var(--sky-soft); color: var(--sky-ink); }
 .mic.on { background: var(--coral); color: #fff; animation: pulse 1.2s infinite; }
 @keyframes pulse { 50% { opacity: .65; } }
+
+/* ---------- وقت وتذكير (تذكير المهمة) ---------- */
+.remind-row {
+  display: flex; align-items: center; gap: .45rem; width: 100%; min-height: 40px;
+  border: 1px solid var(--line-2); background: var(--surface); border-radius: 13px;
+  padding: .25rem .7rem; color: var(--ink); cursor: pointer; text-align: start;
+}
+.remind-row .ric { display: inline-flex; align-items: center; color: var(--muted); }
+.remind-row .ric svg { display: block; }
+.remind-row .rt { font-size: .9rem; }
+.remind-row .rv {
+  margin-inline-start: auto; font-size: .85rem; color: var(--muted);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.remind-row.has { background: var(--purple-soft); border-color: #ded2f8; }
+.remind-row.has .ric, .remind-row.has .rv { color: var(--purple-ink); }
+.remind-row.has .rv { font-weight: 600; }
+
+.rtime {
+  position: relative; display: flex; align-items: center; gap: .3rem;
+  border: 1px solid var(--line-2); border-radius: 13px; background: var(--bg); padding: .1rem .35rem .1rem .7rem;
+}
+.rtime .tt { flex: 1; font-size: 1.12rem; font-weight: 600; font-variant-numeric: tabular-nums; padding: .45rem 0; }
+/* منتقي الوقت الأصلي شفاف فوق السطر كله: الدوس في أي حتة بيفتح الساعة */
+.rtime .tin { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; margin: 0; cursor: pointer; }
+.rtime .rm { position: relative; z-index: 2; min-width: 36px; min-height: 36px; }
+
+.chip.add2 { border-style: dashed; color: var(--purple-ink); border-color: #ded2f8; background: var(--purple-soft); }
+.check-row {
+  display: flex; align-items: center; gap: .5rem; font-size: .9rem;
+  background: var(--bg); border-radius: 12px; padding: .45rem .6rem;
+}
+.check-row input { width: 20px; height: 20px; accent-color: #8b5cf6; flex: none; }
+.badge.purple, .badge.late { display: inline-flex; align-items: center; gap: .18rem; flex: none; white-space: nowrap; }
+.badge .clk { display: inline-flex; align-items: center; }
+.badge .clk svg { display: block; }
+.sheet-note { font-size: .8rem; color: var(--muted); margin: 0; }
 
 /* ---------- لوحة التعديل ---------- */
 .sheet {

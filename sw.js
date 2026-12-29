@@ -10,7 +10,7 @@
 // التثبيت بيمشي ملف ملف، فملف واحد بايظ مايمنعش تثبيت الباقي، ومسح النسخ القديمة مش بيحصل
 // غير لما النسخة الجديدة يبقى عندها الأساسيات (index.html + js/app.js).
 
-const VERSION = 'yawmi-v2.3.1';
+const VERSION = 'yawmi-v2.4.0';
 const NET_TIMEOUT_MS = 3000;
 const SHELL = [
   './',
@@ -44,6 +44,7 @@ const SHELL = [
   './js/rows.js',
   './js/schema.js',
   './js/sync.js',
+  './js/task-reminders.js',
   './js/tasks.js',
   './js/ui.js',
   './js/util.js',

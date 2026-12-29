@@ -24,8 +24,9 @@ export function hideToast() {
 }
 
 // يفتح اللوحة. build(close) بيرجع المحتوى. beforeClose() لو رجعت false الإغلاق يتلغي.
-export function openSheet(build, beforeClose) {
-  const d = document.getElementById('sheet');
+// id: اللوحة اللي تفتح — '#sheet' الافتراضية، أو 'remindSheet' عشان لوحة تفتح فوق لوحة تانية.
+export function openSheet(build, beforeClose, id = 'sheet') {
+  const d = document.getElementById(id);
   let closed = false;
   const close = (force) => {
     if (closed) return;

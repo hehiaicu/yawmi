@@ -150,7 +150,9 @@ export async function uncompleteReminder(id) {
 function clockOf(d) {
   const h = d.getHours();
   const h12 = h % 12 === 0 ? 12 : h % 12;
-  return `${h12}:${String(d.getMinutes()).padStart(2, '0')} ${h >= 12 ? 'م' : 'ص'}`;
+  // نفس شكل الوقت في باقي التطبيق: أرقام عربية (٨:٠٠ ص)
+  const mm = String(d.getMinutes()).padStart(2, '0').split('').map((x) => arNum(Number(x))).join('');
+  return `${arNum(h12)}:${mm} ${h >= 12 ? 'م' : 'ص'}`;
 }
 const dateFmt = new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
 const dateYearFmt = new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });

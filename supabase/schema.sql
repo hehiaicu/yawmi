@@ -54,6 +54,8 @@ begin
   execute format('revoke all on public.%I from anon', t);
   execute format('revoke delete, truncate on public.%I from authenticated', t);
   execute format('grant select, insert, update on public.%I to authenticated', t);
+  -- مُرسل الإشعارات (Edge Function) بيقرا بصلاحية service_role: قراءة بس
+  execute format('grant select on public.%I to service_role', t);
 
   execute format('drop trigger if exists %I on public.%I', t || '_guard', t);
   execute format('create trigger %I before insert or update on public.%I for each row execute function public.sync_guard()', t || '_guard', t);
@@ -101,6 +103,9 @@ create table if not exists public.tasks (
   goal_day_id       uuid,
   completed_at      timestamptz,
   postponed_count   integer not null default 0 check (postponed_count >= 0),
+  -- وقت وتذكير: أوقات «HH:MM» بالتوقيت المحلي على يوم المهمة، وتكرار اختياري كل N دقيقة
+  remind_times      jsonb,
+  remind_every_min  integer,
   created_at        timestamptz not null default now(),
   updated_at        timestamptz not null default now(),
   client_updated_at timestamptz not null,
@@ -111,6 +116,21 @@ create table if not exists public.tasks (
 );
 select public.make_sync_table('tasks');
 create index if not exists tasks_parent on public.tasks (user_id, parent_id);
+
+-- تذكير المهمة (v2.4.0) — للمشاريع اللي الجدول فيها موجود خلاص: نفس العمودين يتضافوا بهدوء
+alter table public.tasks add column if not exists remind_times jsonb;
+alter table public.tasks add column if not exists remind_every_min integer;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'tasks_remind_times_chk') then
+    alter table public.tasks add constraint tasks_remind_times_chk
+      check (remind_times is null or (jsonb_typeof(remind_times) = 'array'
+        and jsonb_array_length(remind_times) between 1 and 8));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'tasks_remind_every_chk') then
+    alter table public.tasks add constraint tasks_remind_every_chk
+      check (remind_every_min is null or remind_every_min between 5 and 240);
+  end if;
+end $$;
 
 -- ========== ٣) goals — الأهداف (مرحلة ٢) ==========
 -- المنجز والنسبة بيتحسبوا من goal_days (مجموع done_qty) مش بيتخزنوا، عشان مايبقاش فيه رقمين يختلفوا.

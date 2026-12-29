@@ -7,7 +7,7 @@ const COMMON = ['id', 'user_id', 'client_updated_at', 'deleted', 'device_id'];
 export const COLUMNS = {
   categories: [...COMMON, 'kind', 'name', 'color', 'sort_order'],
   tasks: [...COMMON, 'title', 'notes', 'category_id', 'parent_id', 'priority', 'due_date', 'recur',
-    'series_id', 'goal_day_id', 'completed_at', 'postponed_count'],
+    'series_id', 'goal_day_id', 'completed_at', 'postponed_count', 'remind_times', 'remind_every_min'],
   goals: [...COMMON, 'title', 'unit', 'target_qty', 'start_date', 'end_date', 'archived'],
   goal_days: [...COMMON, 'goal_id', 'day', 'planned_qty', 'done_qty', 'is_manual'],
   transactions: [...COMMON, 'kind', 'amount_piasters', 'category_id', 'occurred_on', 'note'],
@@ -24,7 +24,8 @@ export const COLUMNS = {
 export const DEFAULTS = {
   categories: { color: null, sort_order: 0 },
   tasks: { notes: '', category_id: null, parent_id: null, priority: 0, due_date: null, recur: null,
-    series_id: null, goal_day_id: null, completed_at: null, postponed_count: 0 },
+    series_id: null, goal_day_id: null, completed_at: null, postponed_count: 0,
+    remind_times: null, remind_every_min: null },
   goals: { unit: '', archived: false },
   goal_days: { planned_qty: 0, done_qty: 0, is_manual: false },
   transactions: { category_id: null, note: '' },
