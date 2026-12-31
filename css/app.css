@@ -667,3 +667,130 @@ input.tap-input.tap-text {
 .chips .chip .chip-hint { font-size: .62rem; opacity: .75; font-weight: 600; }
 .wbar { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: inherit; }
 .wbar.sel i { outline: 2px solid var(--coral); outline-offset: 2px; }
+
+/* ============================================================
+   ثيم 2.5 — «ستايل آبل / ودجتس» (الشكل اللي محمد اختاره)
+   نفس الشاشات والمحتوى بالظبط: الملف ده بيلوّن ويشكّل بس.
+   ============================================================ */
+:root {
+  --bg: #f6f7f9;
+  --bg-tint: #eef1f3;
+  --surface: #ffffff;
+  --ink: #12211f;
+  --muted: #6d7b78;
+  --line: #e8ecee;
+  --line-2: #dbe1e3;
+  --title: #0c1a18;
+
+  --green: #14b8a6;
+  --green-ink: #0b6b57;
+  --green-soft: #d9f5ee;
+  --sky: #2f80ed;
+  --sky-ink: #14509e;
+  --sky-soft: #e7efff;
+  --coral: #f97066;
+  --coral-ink: #b03a2c;
+  --coral-soft: #ffe9e5;
+  --orange: #f59e0b;
+  --orange-ink: #8a5200;
+  --orange-soft: #fff3df;
+  --purple: #a855f7;
+  --purple-ink: #6b21a8;
+  --purple-soft: #f3e8ff;
+
+  --btn: #0f766e;
+  --radius: 22px;
+  --radius-sm: 14px;
+  --shadow: 0 6px 18px -10px rgba(16, 40, 38, .22), 0 1px 2px rgba(16, 40, 38, .05);
+}
+
+body { background: var(--bg); background-image: none; }
+
+/* شريط فوق: أبيض شفاف بحرف رفيع */
+.top {
+  background: rgba(255, 255, 255, .88);
+  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  backdrop-filter: saturate(180%) blur(18px);
+  border-bottom: 1px solid var(--line);
+  box-shadow: none;
+}
+.top h1 { font-size: 1.45rem; font-weight: 800; letter-spacing: -.01em; }
+.top h1::before { display: none; }
+.top .icon-btn { background: var(--bg-tint); border-color: transparent; color: var(--ink); }
+.pill { border: 0; background: var(--bg-tint); color: var(--muted); }
+.pill.ok { background: var(--green-soft); color: var(--green-ink); }
+.pill.busy { background: var(--sky-soft); color: var(--sky-ink); }
+.pill.warn { background: var(--orange-soft); color: var(--orange-ink); }
+
+/* تبويبات: شفافة، الشكل النشط لون فقط */
+.tabs {
+  background: rgba(255, 255, 255, .9);
+  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  backdrop-filter: saturate(180%) blur(18px);
+  border-top: 1px solid var(--line);
+}
+.tabs a { border-top: 2px solid transparent; font-weight: 600; }
+.tabs a.on { background: none; border-top-color: var(--tab); font-weight: 700; }
+
+/* كروت: بيضا، حواف ٢٢، ظل ناعم، من غير إطار ولا شرايط ملوّنة */
+.card { border: 0; border-radius: var(--radius); box-shadow: var(--shadow); padding: 1rem 1.05rem; }
+.card.tight { border-radius: 20px; }
+.card.accent-green, .card.accent-sky, .card.accent-coral, .card.accent-orange, .card.accent-purple {
+  border-inline-start: 0;
+}
+.card.hero {
+  background: linear-gradient(150deg, #0f766e 0%, #14b8a6 62%, #34d399 100%);
+  border: 0; color: #fff;
+}
+.card.hero h1, .card.hero h2, .card.hero h3, .card.hero .greet, .card.hero b, .card.hero strong { color: #fff; }
+.card.hero .sub, .card.hero .muted, .card.hero .eyebrow, .card.hero .day-line { color: rgba(255, 255, 255, .88); }
+.card.hero .link-btn { color: #fff; background: rgba(255, 255, 255, .2); }
+.card.hero .btn { background: rgba(255, 255, 255, .22); border-color: transparent; color: #fff; }
+.card.hero .badge { background: rgba(255, 255, 255, .22); color: #fff; }
+.card.hero .stat { background: rgba(255, 255, 255, .16); }
+.card.hero .stat .k, .card.hero .stat .v { color: #fff; }
+.card.hero .dot { background: rgba(255, 255, 255, .9) !important; }
+
+/* أزرار وشرائح */
+.btn { border-radius: 999px; border: 1px solid var(--line-2); background: var(--surface); color: var(--title); font-weight: 700; }
+.btn.primary { background: var(--btn); border-color: var(--btn); color: #fff; }
+.btn.soft { background: var(--green-soft); color: var(--green-ink); border-color: transparent; }
+.btn.small { border-radius: 999px; }
+.btn.ghost { background: transparent; border: 1px solid var(--line-2); color: var(--muted); }
+.chip { border-radius: 999px; background: var(--surface); border: 1px solid var(--line-2); color: var(--ink); font-weight: 700; }
+.chip.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.chip.add { background: var(--sky-soft); border-style: solid; border-color: transparent; color: var(--sky-ink); }
+
+/* أرقام وإحصاءات */
+.stat { background: var(--bg-tint); border-radius: 16px; }
+.stat .v { font-weight: 800; letter-spacing: -.01em; }
+.badge { border-radius: 999px; }
+.seg { border: 0; background: var(--bg-tint); border-radius: 999px; padding: 3px; }
+.seg-btn { background: transparent; border-radius: 999px; }
+.seg-btn + .seg-btn { border-inline-start: 0; }
+.seg-btn.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.seg-btn.on.pri3 { background: var(--orange-ink); color: #fff; }
+.seg-btn.on.income { background: var(--green-ink); color: #fff; }
+.seg-btn.on.expense { background: var(--coral-ink); color: #fff; }
+
+/* مربعات الاختيار دايرية */
+.check.small::before { border-radius: 50%; }
+.check[aria-checked="true"]::before { border-radius: 50%; }
+
+/* الصلوات */
+.pray-box { border-radius: 16px; }
+.pray-strip { gap: .35rem; }
+
+/* مخطط الوقت الضايع */
+.wbar i { border-radius: 7px; }
+.wbar.sel i { outline: 2px solid var(--coral); outline-offset: 2px; }
+
+/* شريط الإضافة السريع + اللوحات */
+.quick-add { background: rgba(255, 255, 255, .92); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-top: 1px solid var(--line); }
+.sheet { border-radius: 24px 24px 0 0; }
+.sheet::backdrop { background: rgba(10, 26, 24, .42); }
+input[type=text], input[type=email], input[type=password], input[type=date], input[type=time],
+input[type=month], input[type=number], input[type=datetime-local], select, textarea {
+  border-radius: 14px; border-color: var(--line-2); background: var(--surface);
+}
+.day-input { border-radius: 16px; }
