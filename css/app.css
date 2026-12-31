@@ -658,3 +658,12 @@ input.tap-input.tap-text {
 .lead-row { align-items: center; }
 .lead-row .lead-input { width: 5rem; flex: 0 0 auto; }
 .lead-row .lead-note { flex: 1; min-width: 0; font-size: .85rem; line-height: 1.5; }
+
+/* اختيار اليوم في الوقت الضايع */
+.day-pick { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .2rem; }
+.pick-date { display: flex; align-items: center; gap: .4rem; }
+.pick-date input[type=date] { width: auto; padding: .35rem .5rem; font-size: .82rem; }
+.chips .chip.two-line { flex-direction: column; align-items: center; gap: .05rem; line-height: 1.15; }
+.chips .chip .chip-hint { font-size: .62rem; opacity: .75; font-weight: 600; }
+.wbar { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: inherit; }
+.wbar.sel i { outline: 2px solid var(--coral); outline-offset: 2px; }

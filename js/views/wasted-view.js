@@ -4,17 +4,24 @@
 
 import * as db from '../db.js';
 import * as wasted from '../wasted.js';
-import { el, today, arNum, debounce } from '../util.js';
+import { el, today, addDays, parseYMD, arNum, debounce } from '../util.js';
 import { toast, errMsg, busy } from '../ui.js';
 import { cardHead, emptyState, stat, linkBtn } from './common.js';
 
 const wdFmt = new Intl.DateTimeFormat('ar-EG', { weekday: 'short' });
+const dFmt = new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'short' });
+// «٣٠ ديسمبر» — للتمييز بين النهاردة وامبارح
+const shortDate = (day) => {
+  const p = parseYMD(day);
+  return p ? dFmt.format(new Date(p.y, p.m - 1, p.d)) : '';
+};
 
 export function mountWasted(root) {
   const view = el('div', { class: 'view' });
   root.replaceChildren(view);
   let alive = true;
   let openParts = false; // خانة التقسيم مفتوحة ولا لأ (تفضل مفتوحة لو المستخدم فتحها)
+  let selDay = null; // اليوم اللي بيتسجل عليه (افتراضيًا النهاردة) — بيتبدّل من شرائح النهاردة/امبارح
 
   const draw = async () => {
     const rows = await wasted.allWasted();
@@ -23,8 +30,15 @@ export function mountWasted(root) {
     const st = wasted.stats(rows, t);
     const series = wasted.dailySeries(rows, 7, t);
     const max = Math.max(1, ...series.map((s) => s.minutes));
-    const parts = wasted.dayParts(rows, t);
-    const recorded = st.todayMin > 0;
+    const yesterday = addDays(t, -1);
+    if (!selDay || !parseYMD(selDay) || selDay > t) selDay = t;
+    const isToday = selDay === t;
+    const isYesterday = selDay === yesterday;
+    const selName = isToday ? 'النهاردة' : isYesterday ? 'امبارح' : shortDate(selDay);
+    const selMinutes = wasted.dayTotal(rows, selDay);
+    const parts = wasted.dayParts(rows, selDay);
+    const recorded = st.todayMin > 0; // رقم النهاردة (للهيدر)
+    const selRecorded = selMinutes > 0; // رقم اليوم المختار
 
     // ---------- الهيدر ----------
     const head = el('section', { class: 'card hero accent-coral' },
@@ -37,10 +51,10 @@ export function mountWasted(root) {
         stat('الأسبوع اللي فات', wasted.fmtMin(st.lastWeekMin)),
         stat('الشهر', wasted.fmtMin(st.monthMin), 'orange')));
 
-    // ---------- إدخال النهاردة ----------
+    // ---------- إدخال رقم اليوم (النهاردة أو امبارح) ----------
     const input = el('input', {
       type: 'text', inputmode: 'numeric', class: 'day-input', id: 'wasted-day',
-      placeholder: 'مثال: ٤٠ أو ٢:٤٠', value: recorded ? String(st.todayMin) : '',
+      placeholder: 'مثال: ٤٠ أو ٢:٤٠', value: selRecorded ? String(selMinutes) : '',
       autocomplete: 'off', enterkeyhint: 'done',
     });
     const preview = el('span', { class: 'hint', text: '' });
@@ -69,33 +83,58 @@ export function mountWasted(root) {
       onclick: () => { openParts = !openParts; partsBox.classList.toggle('open', openParts); partsToggle.textContent = openParts ? 'اقفل التقسيم' : 'قسّمه على التطبيقات (اختياري)'; },
     });
 
-    const saveBtn = el('button', { type: 'button', class: 'btn primary grow', text: recorded ? 'احفظ التعديل' : 'سجّل رقم النهاردة' });
+    const saveBtn = el('button', { type: 'button', class: 'btn primary grow', text: selRecorded ? 'احفظ التعديل' : `سجّل رقم ${selName}` });
     saveBtn.addEventListener('click', busy(saveBtn, async () => {
       const m = wasted.parseMinutes(input.value);
       if (!Number.isFinite(m) || m < 1) { toast('اكتب رقم بالدقايق (أو ساعات:دقايق)', { kind: 'warn' }); return; }
       const p = partInputs.map(({ a, inp }) => ({ k: a.k, minutes: wasted.parseMinutes(inp.value) }))
         .filter((x) => Number.isFinite(x.minutes) && x.minutes > 0);
       try {
-        await wasted.setDay(t, m, p);
-        toast(recorded ? 'اتعدّل' : `اتسجل ${wasted.fmtMin(m)}`, { kind: 'ok' });
+        await wasted.setDay(selDay, m, p);
+        toast(`${isToday ? '' : selName + ': '}${selRecorded ? 'اتعدّل' : `اتسجل ${wasted.fmtMin(m)}`}`, { kind: 'ok' });
         draw();
       } catch (e) { toast(errMsg(e), { kind: 'warn' }); }
     }));
 
     const actions = el('div', { class: 'row wrap' }, saveBtn);
-    if (recorded) {
-      const delBtn = el('button', { type: 'button', class: 'btn small ghost', text: 'امسح رقم النهاردة' });
+    if (selRecorded) {
+      const delBtn = el('button', { type: 'button', class: 'btn small ghost', text: `امسح رقم ${selName}` });
       delBtn.addEventListener('click', busy(delBtn, async () => {
-        try { await wasted.clearDay(t); toast('اتمسح'); draw(); }
+        try { await wasted.clearDay(selDay); toast('اتمسح'); draw(); }
         catch (e) { toast(errMsg(e), { kind: 'warn' }); }
       }));
       actions.append(delBtn);
     }
 
+    const dayChip = (label, day, hint) => el('button', {
+      type: 'button', class: 'chip' + (hint ? ' two-line' : '') + (selDay === day ? ' on' : ''), role: 'radio',
+      'aria-checked': selDay === day ? 'true' : 'false',
+      onclick: () => { selDay = day; draw(); },
+    }, label, hint ? el('small', { class: 'chip-hint', text: hint }) : null);
+
+    // اختيار أي يوم قديم: شرائح سريعة + خانة تاريخ لأي يوم فات
+    const datePick = el('input', {
+      type: 'date', class: 'num', value: selDay, max: t, 'aria-label': 'يوم تاني',
+      onchange: (ev) => {
+        const v = ev.currentTarget.value;
+        if (!parseYMD(v) || v > t) { ev.currentTarget.value = selDay; return; }
+        selDay = v;
+        draw();
+      },
+    });
+    const dayPicker = el('div', { class: 'day-pick' },
+      el('div', { class: 'chips small', role: 'radiogroup', 'aria-label': 'اليوم' },
+        dayChip('النهاردة', t), dayChip('امبارح', yesterday, shortDate(yesterday))),
+      el('label', { class: 'pick-date' }, el('span', { class: 'hint', text: 'يوم تاني' }), datePick));
+
     const entryCard = el('section', { class: 'card accent-orange' },
-      cardHead('رقم النهاردة', 'orange', el('span', { class: 'badge', text: recorded ? wasted.fmtMin(st.todayMin) : 'مش مسجل' })),
+      cardHead(`رقم ${selName}`, 'orange',
+        el('span', { class: 'badge', text: selRecorded ? wasted.fmtMin(selMinutes) : 'مش مسجل' })),
+      dayPicker,
       el('label', { class: 'field', for: 'wasted-day' },
-        el('span', { class: 'hint', text: 'من شاشة وقت الشاشة في الأندرويد — الدقايق اللي ضاعت في السوشيال.' }),
+        el('span', { class: 'hint', text: isToday
+          ? 'من شاشة وقت الشاشة في الأندرويد — الدقايق اللي ضاعت في السوشيال.'
+          : `بتسجّل رقم ${selName} وانت النهاردة — باقي الأيام مايتأثروش.` }),
         input),
       preview,
       partsToggle, partsBox,
@@ -120,21 +159,28 @@ export function mountWasted(root) {
     // ---------- المخطط الأسبوعي ----------
     const chart = el('section', { class: 'card' },
       cardHead('آخر ٧ أيام', 'sky', el('span', { class: 'badge', text: `المجموع ${wasted.fmtMin(series.reduce((a, s) => a + s.minutes, 0))}` })),
-      el('div', { class: 'wchart' }, ...series.map((s) => el('div', { class: 'wbar' + (s.minutes ? ' on' : ''), title: `${s.day} — ${wasted.fmtMin(s.minutes)}` },
-        el('small', { text: s.minutes ? wasted.fmtMin(s.minutes) : '' }),
-        el('i', { style: `height:${Math.max(3, Math.round((s.minutes / max) * 78))}px` }),
-        el('b', { text: wdFmt.format(new Date(s.day + 'T12:00:00')) })))));
+      el('p', { class: 'hint', style: 'margin:0 0 .35rem', text: 'دوس على أي عمود تعدّل رقم يومه.' }),
+      el('div', { class: 'wchart' }, ...series.map((s) => el('button', {
+        type: 'button',
+        class: 'wbar' + (s.minutes ? ' on' : '') + (s.day === selDay ? ' sel' : ''),
+        title: `${s.day} — ${wasted.fmtMin(s.minutes)}`,
+        'aria-label': `${s.day} — ${wasted.fmtMin(s.minutes)}`,
+        onclick: () => { selDay = s.day; draw(); entryCard.scrollIntoView({ block: 'center' }); },
+      },
+      el('small', { text: s.minutes ? wasted.fmtMin(s.minutes) : '' }),
+      el('i', { style: `height:${Math.max(3, Math.round((s.minutes / max) * 78))}px` }),
+      el('b', { text: wdFmt.format(new Date(s.day + 'T12:00:00')) })))));
 
     // ---------- تقسيم النهاردة ----------
     const partsCard = parts.length
       ? el('section', { class: 'card' },
-        cardHead('تقسيم النهاردة', 'purple', el('span', { class: 'badge', text: wasted.fmtMin(parts.reduce((a, r) => a + (Number(r.minutes) || 0), 0)) })),
+        cardHead(`تقسيم ${selName}`, 'purple', el('span', { class: 'badge', text: wasted.fmtMin(parts.reduce((a, r) => a + (Number(r.minutes) || 0), 0)) })),
         el('div', {}, parts.map((r) => el('div', { class: 'money-line' },
           el('span', { class: 'k', text: wasted.tagName(r.tag) }),
           el('span', { class: 'v', text: wasted.fmtMin(r.minutes) })))))
       : el('section', { class: 'card' },
-        cardHead('تقسيم النهاردة', 'purple'),
-        emptyState('📱', recorded ? 'النهاردة رقم واحد من غير تقسيم' : 'لسه مفيش رقم للنهاردة',
+        cardHead(`تقسيم ${selName}`, 'purple'),
+        emptyState('📱', selRecorded ? 'الرقم متسجل من غير تقسيم' : `لسه مفيش رقم لـ${selName}`,
           'لو حبيت تعرف أكتر تطبيق بياخد وقتك، افتح «قسّمه على التطبيقات» فوق.'));
 
     view.replaceChildren(head, entryCard, cmpCard, chart, partsCard);
