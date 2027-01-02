@@ -6,7 +6,7 @@ import * as db from '../db.js';
 import * as goals from '../goals.js';
 import { el, today, arNum, daysBetween, parseYMD, debounce } from '../util.js';
 import { toast, errMsg, busy } from '../ui.js';
-import { cardHead, progressRow, stat, emptyState } from './common.js';
+import { cardHead, progressRow, stat, emptyState, dotsRow, weekLetters, dayLetter } from './common.js';
 
 const dfmt = new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long' });
 const dfmtYear = new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -77,6 +77,29 @@ export function mountPlan(root, goalId) {
         p.missedDays ? el('div', { class: 'wrap-row goal-sub' },
           el('span', { class: 'badge warn', text: `${arNum(p.missedDays)} يوم فات ناقص ${arNum(p.missedQty)}` })) : null));
 
+    // ---------- آخر ٧ أيام: تحقق/تفويت من غير ما يفتح حاجة ----------
+    const t = today();
+    const week = goals.weekStates(goal, days, t);
+    const okDays = week.filter((w) => w.state === 'done').length;
+    const missDays = week.filter((w) => w.state === 'miss').length;
+    const todayState = week.length ? week[week.length - 1].state : 'none';
+    const weekCard = el('section', { class: 'card' },
+      cardHead('آخر ٧ أيام', 'sky', el('span', {
+        class: 'badge ' + (missDays ? 'sky' : 'ok'),
+        text: `${arNum(okDays)} مكتملة`,
+      })),
+      weekLetters(week.map((w) => ({ letter: dayLetter(w.day) })), { big: true }),
+      dotsRow(week.map((w) => ({ state: w.state, title: fmtDay(w.day) })), { big: true, label: 'آخر ٧ أيام' }),
+      el('p', { class: 'goal-sub', text: [
+        `${arNum(okDays)} ${okDays === 1 ? 'يوم مكتمل' : 'أيام مكتملة'}`,
+        missDays ? `${arNum(missDays)} ${missDays === 1 ? 'فات' : 'فاتوا'}` : '',
+        todayState === 'today' ? 'النهاردة لسه' : '',
+      ].filter(Boolean).join(' · ') }),
+      el('div', { class: 'wlegend' },
+        el('span', {}, el('span', { class: 'sw ok' }), 'خلص'),
+        el('span', {}, el('span', { class: 'sw miss' }), 'فات'),
+        el('span', {}, el('span', { class: 'sw today' }), 'النهاردة')));
+
     // ---------- اقتراح إعادة التوزيع ----------
     const key = `${red.remaining}|${red.futurePlanned || 0}|${red.changes.length}|${red.blocked ? 1 : 0}`;
     const showRedist = red.needed && key !== dismissed;
@@ -104,7 +127,6 @@ export function mountPlan(root, goalId) {
         }))) : null;
 
     // ---------- أيام الخطة ----------
-    const t = today();
     const rows = days.map((d) => dayRow(goal, d, t, draw));
     const todayTaskId = p.todayRow ? await goals.dayTaskId(p.todayRow.id) : null;
     const todayTask = todayTaskId ? await db.get('tasks', todayTaskId) : null;
@@ -128,7 +150,7 @@ export function mountPlan(root, goalId) {
       taskLine,
       days.length ? el('div', { class: 'day-list' }, rows) : emptyState('◎', 'مفيش أيام', 'دوس «اقتراح تلقائي» عشان الخطة تتولد.'));
 
-    view.replaceChildren(head, ...(redistBox ? [redistBox] : []), daysCard);
+    view.replaceChildren(head, weekCard, ...(redistBox ? [redistBox] : []), daysCard);
   };
 
   const redraw = debounce(draw, 100);

@@ -10,7 +10,7 @@
 // التثبيت بيمشي ملف ملف، فملف واحد بايظ مايمنعش تثبيت الباقي، ومسح النسخ القديمة مش بيحصل
 // غير لما النسخة الجديدة يبقى عندها الأساسيات (index.html + js/app.js).
 
-const VERSION = 'yawmi-v2.5.0';
+const VERSION = 'yawmi-v2.6.0';
 const NET_TIMEOUT_MS = 3000;
 const SHELL = [
   './',

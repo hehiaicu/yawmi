@@ -92,6 +92,45 @@ export async function setWird(kind, done, day = today()) {
   return setLog(kind, done ? target : 0, day);
 }
 
+// ---------- سجل الورد ----------
+// مدى العرض: أسبوع = آخر ٧ أيام (زي متابعة الصلوات)، شهر = الشهر الحالي، سنة = السنة الحالية.
+const p2 = (n) => String(n).padStart(2, '0');
+
+export function wirdRange(kind, ref = today()) {
+  const p = parseYMD(ref);
+  if (kind === 'month') {
+    const last = new Date(Date.UTC(p.y, p.m, 0)).getUTCDate();
+    return { kind: 'month', from: `${p.y}-${p2(p.m)}-01`, to: `${p.y}-${p2(p.m)}-${p2(last)}` };
+  }
+  if (kind === 'year') return { kind: 'year', from: `${p.y}-01-01`, to: `${p.y}-12-31` };
+  return { kind: 'week', from: addDays(ref, -6), to: ref };
+}
+
+// حالة يوم ورد: done / part (جزئي النهارده) / open (النهارده ولسه) / miss / future
+export function wirdState(value, target, day, t = today()) {
+  if (day > t) return 'future';
+  if (value >= target) return 'done';
+  if (value > 0) return 'part';          // جزئي — سواء النهارده أو يوم فات
+  if (day === t) return 'open';          // النهارده ولسه ما اتسجلش
+  return 'miss';                         // يوم عدّى من غير أي تسجيل
+}
+
+// قيم الورد في مدى يومي: { days, values: Map('يوم|نوع' -> رقم), targets, names, first }
+// first = أول يوم فيه أي تسجيل ورد — الأيام اللي قبله بتتعرض «مفيش سجل» مش «فوّت».
+export async function wirdLog(from, to) {
+  const [targets, names] = await Promise.all([wirdTargets(), wirdNames()]);
+  const all = (await db.all(LOG)).filter((r) => !r.deleted && WIRD.some((x) => x.k === r.kind));
+  const values = new Map();
+  let first = '';
+  for (const r of all) {
+    if (!first || r.day < first) first = r.day;
+    if (r.day >= from && r.day <= to) values.set(`${r.day}|${r.kind}`, Number(r.value) || 0);
+  }
+  const days = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
+  return { from, to, days, targets, names, values, first };
+}
+
 // عدد الصلوات اللي اتسجلت في يوم من صفوف dayLogs
 export const prayersDone = (logs) => PRAYERS.filter((p) => logs && logs[p.k]).length;
 

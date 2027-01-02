@@ -11,12 +11,71 @@ import * as worship from '../worship.js';
 import * as wasted from '../wasted.js';
 import { el, today, addDays, dayLabel, arNum, daysBetween, debounce, localDay, shortLeft } from '../util.js';
 import { toast, openSheet, sheetHeader, errMsg, busy } from '../ui.js';
-import { cardHead, emptyState, linkBtn, bellIcon, openPrayerSheet } from './common.js';
+import { cardHead, emptyState, linkBtn, bellIcon, openPrayerSheet, dotsRow } from './common.js';
+import { getPref, setPref, clearPref } from '../prefs.js';
 
 const dateFmt = new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const PRI_LABEL = { 3: 'عالية', 2: 'متوسطة', 1: 'منخفضة' };
 
 const greeting = () => (new Date().getHours() < 15 ? 'صباح الخير' : 'مساء الخير');
+
+// ---------- جملة الترحيب القابلة للتعديل ----------
+// الضغط على الجملة نفسها بيفتح خانة كتابة في مكانها (مفيش زرار تعديل)،
+// وبتتحفظ في settings فبتتزامن بين الأجهزة. فاضية = ترجع الافتراضية (صباح/مساء الخير).
+const GREET_PREF = 'greeting_text';
+const GREET_MAX = 80;
+const cleanGreet = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, GREET_MAX);
+
+function greetBlock(custom, onSaved) {
+  const wrap = el('div', { class: 'greet-wrap' });
+  const btn = el('button', {
+    type: 'button', class: 'greet-btn', text: custom || greeting(),
+    'aria-label': 'جملة الترحيب — اضغط عشان تعدّلها',
+  });
+  btn.addEventListener('click', () => {
+    const input = el('input', {
+      type: 'text', class: 'tap-input greet-input', value: custom || greeting(),
+      maxlength: String(GREET_MAX), autocomplete: 'off', enterkeyhint: 'done',
+      'aria-label': 'اكتب جملة الترحيب',
+    });
+    const saveBtn = el('button', { type: 'button', class: 'btn primary small', text: 'تمام' });
+    const resetBtn = el('button', { type: 'button', class: 'btn small ghost', text: 'رجّع الافتراضي' });
+    const editor = el('div', { class: 'greet-edit' }, input,
+      el('div', { class: 'greet-actions' }, saveBtn, custom ? resetBtn : null));
+    let closed = false;
+    const cancel = () => { if (closed) return; closed = true; editor.replaceWith(btn); };
+    const commit = async (raw) => {
+      if (closed) return;
+      const txt = cleanGreet(raw);
+      closed = true;
+      try {
+        if (txt) await setPref(GREET_PREF, txt);
+        else await clearPref(GREET_PREF);
+      } catch (e) {
+        closed = false;
+        toast(errMsg(e), { kind: 'warn' });
+        return;
+      }
+      editor.replaceWith(btn);
+      if (onSaved) onSaved(txt);
+    };
+    // mousedown بالسالب عشان الضغط على الزرار مايشغّلش blur قبل الـclick
+    saveBtn.addEventListener('mousedown', (e) => e.preventDefault());
+    resetBtn.addEventListener('mousedown', (e) => e.preventDefault());
+    saveBtn.addEventListener('click', () => commit(input.value));
+    resetBtn.addEventListener('click', () => commit(''));
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); commit(input.value); }
+      else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    });
+    input.addEventListener('blur', () => { commit(input.value); });
+    btn.replaceWith(editor);
+    input.focus();
+    input.select();
+  });
+  wrap.append(btn);
+  return wrap;
+}
 
 // ---------- قاعدة «الخطوة الجاية» ----------
 // ١) أهم مهمة مستحقة النهارده  ٢) لو مفيش: المتأخرة (الأقدم الأول)  ٣) لو مفيش: الأقرب موعد
@@ -45,12 +104,13 @@ export function mountHome(root) {
 
   const draw = async () => {
     const t = today();
-    const [list, goalList, days, rmdList, st] = await Promise.all([
+    const [list, goalList, days, rmdList, st, greetPref] = await Promise.all([
       tasks.allTasks(),
       goals.allGoals(),
       goals.allDays(),
       reminders.allReminders(),
       worship.status().catch(() => null),
+      getPref(GREET_PREF, '').catch(() => ''),
     ]);
     if (!alive) return;
 
@@ -92,7 +152,7 @@ export function mountHome(root) {
     // ---------- الهيدر: تحية + تاريخ + سطر الصلاة الجاية ----------
     const head = el('section', { class: 'card hero' },
       el('div', { class: 'hero-title' },
-        el('span', { class: 'greet', text: greeting() }),
+        greetBlock(cleanGreet(greetPref), draw),
         el('span', { class: 'sub', text: dateFmt.format(new Date()) })),
       el('span', { class: 'day-line' + (next ? '' : ' muted'), text: prayLine }));
 
@@ -136,6 +196,44 @@ export function mountHome(root) {
       onclick: () => { location.hash = '#tasks'; },
     }));
     stepCard.append(el('p', { class: 'muted', style: 'font-size:.78rem', text: 'بنختار: المستحقة النهارده ← المتأخرة ← الأقرب موعد.' }));
+
+    // ---------- ١.٥) هدف اليوم: تحقيق/تفويت من غير ما يفتح حاجة ----------
+    // سطر لكل هدف شغال: المطلوب والمنجز وحالته، وتحتهم ٧ نقط لآخر أسبوع من صفوف الخطة نفسها.
+    const goalToday = activeGoals.map((g) => {
+      const week = goals.weekStates(g, days, t);
+      return {
+        g,
+        row: days.find((d) => d.goal_id === g.id && d.day === t) || null,
+        week,
+        missed: week.filter((w) => w.state === 'miss').length,
+      };
+    });
+    let goalCard = null;
+    if (goalToday.length) {
+      const plannedN = goalToday.filter((x) => x.row && x.row.planned_qty > 0).length;
+      const hitN = goalToday.filter((x) => x.row && x.row.planned_qty > 0 && x.row.done_qty >= x.row.planned_qty).length;
+      goalCard = el('section', { class: 'card accent-sky' },
+        cardHead('هدف اليوم', 'sky', el('span', {
+          class: 'badge ' + (plannedN && hitN === plannedN ? 'ok' : 'sky'),
+          text: plannedN ? `${arNum(hitN)} من ${arNum(plannedN)} تحقق` : 'مفيش مطلوب',
+        })),
+        ...goalToday.map(({ g, row, week, missed }) => {
+          const plan = row ? row.planned_qty : 0;
+          const done = row ? row.done_qty : 0;
+          const ok = plan > 0 && done >= plan;
+          const badge = plan <= 0 ? el('span', { class: 'badge', text: 'مفيش مطلوب' })
+            : ok ? el('span', { class: 'badge ok', text: 'تحقق ✓' })
+              : el('span', { class: 'badge warn', text: `فاضل ${arNum(Math.max(0, plan - done))}${g.unit ? ' ' + g.unit : ''}` });
+          return el('div', { class: 'goal-day' },
+            el('div', { class: 'goal-day-top' },
+              el('span', { class: 'nm', text: g.title }),
+              el('span', { class: 'vv', text: `${arNum(done)} من ${arNum(plan)}` }),
+              badge),
+            dotsRow(week.map((x) => ({ state: x.state, title: dayLabel(x.day) })), { label: `آخر ٧ أيام — ${g.title}` }),
+            missed ? el('span', { class: 'goal-day-miss', text: `${arNum(missed)} يوم اتفوّت الأسبوع ده` }) : null);
+        }),
+        linkBtn('كل الأهداف', () => { location.hash = '#goals'; }));
+    }
 
     // ---------- ٢) ورد النهارده ----------
     let wird = [];
@@ -274,7 +372,7 @@ export function mountHome(root) {
       cardHead('باقي يومك', 'coral'),
       ...restRows);
 
-    view.replaceChildren(...[head, stepCard, wirdCard, stripCard, wastedCard, restCard].filter(Boolean));
+    view.replaceChildren(...[head, stepCard, goalCard, wirdCard, stripCard, wastedCard, restCard].filter(Boolean));
   };
 
   // إعادة الرسم بتستنى لو فيه خانة تعديل مفتوحة — عشان الكتابة ما تضيعش من تحت إيده

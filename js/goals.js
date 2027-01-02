@@ -398,3 +398,24 @@ export async function goalTasks(goalId) {
   const ids = new Set(days.map((d) => d.id));
   return (await db.all(T)).filter((t) => !t.deleted && t.goal_day_id && ids.has(t.goal_day_id));
 }
+
+// ---------- حالة اليوم في خطة الهدف (للنقط) ----------
+// done: خلص المطلوب | miss: فات ناقص | today: النهارده ولسه | later: قادم | none: مفيش مطلوب
+export function dayState(row, t = today()) {
+  if (!row || !(row.planned_qty > 0)) return 'none';
+  if (row.done_qty >= row.planned_qty) return 'done';
+  if (row.day < t) return 'miss';
+  if (row.day === t) return 'today';
+  return 'later';
+}
+
+// آخر ٧ أيام لهدف واحد (من الأقدم للأحدث) — من نفس صفوف الخطة، مفيش أي حساب جديد
+export function weekStates(goal, days, t = today()) {
+  const by = new Map(days.filter((d) => d.goal_id === goal.id).map((d) => [d.day, d]));
+  const out = [];
+  for (let i = 6; i >= 0; i--) {
+    const day = addDays(t, -i);
+    out.push({ day, state: dayState(by.get(day), t) });
+  }
+  return out;
+}

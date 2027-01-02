@@ -794,3 +794,73 @@ input[type=month], input[type=number], input[type=datetime-local], select, texta
   border-radius: 14px; border-color: var(--line-2); background: var(--surface);
 }
 .day-input { border-radius: 16px; }
+
+/* ---------- نقط الحالة: هدف اليوم + سجل الورد ---------- */
+/* نقطة واحدة لكل يوم: خلص (أخضر) · فات (كورال) · النهارده (دايرة) · قادم/مفيش سجل (فاتحة) */
+.dot-d { display: inline-block; width: 1.35rem; height: 1.35rem; border-radius: 50%; background: var(--bg-tint); box-shadow: inset 0 0 0 1px var(--line-2); flex: none; }
+.dot-d.done { background: var(--green); box-shadow: none; }
+.dot-d.miss { background: var(--coral); box-shadow: none; }
+.dot-d.today { background: #fff; box-shadow: inset 0 0 0 2px var(--sky); }
+.dot-d.part { background: var(--green-soft); box-shadow: inset 0 0 0 2px var(--green); }
+.dot-d.blank { background: transparent; box-shadow: none; }
+.dot-d.later, .dot-d.future { background: var(--bg-tint); box-shadow: none; opacity: .45; }
+.dots-row { display: flex; gap: .35rem; align-items: center; }
+.dots-row.big .dot-d { width: 1.75rem; height: 1.75rem; }
+.dots-week { display: flex; gap: .35rem; }
+.dots-week span { width: 1.35rem; text-align: center; font-size: .68rem; color: var(--muted); }
+.dots-week.big span { width: 1.75rem; }
+
+.goal-day { display: flex; flex-direction: column; gap: .3rem; padding: .55rem 0; border-top: 1px solid var(--line); }
+.goal-day:first-of-type { border-top: 0; padding-top: .1rem; }
+.goal-day-top { display: flex; align-items: center; gap: .45rem; }
+.goal-day-top .nm { flex: 1; min-width: 0; font-size: .95rem; font-weight: 600; color: var(--title); }
+.goal-day-top .vv { font-size: .86rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.goal-day-miss { font-size: .78rem; color: var(--coral-ink); }
+
+.wlog-kind { display: flex; flex-direction: column; gap: .3rem; padding-top: .6rem; margin-top: .6rem; border-top: 1px solid var(--line); }
+.wlog-kind .hd { display: flex; align-items: center; gap: .4rem; font-size: .88rem; font-weight: 600; color: var(--title); }
+.wlog-kind .hd .vv { margin-inline-start: auto; font-size: .78rem; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.wgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: .3rem; }
+.wgrid { justify-items: center; }
+.wgrid.whead { margin-bottom: -.15rem; }
+.wgrid.whead .l { font-size: .68rem; color: var(--muted); text-align: center; }
+.wgrid .dot-d { width: 1.6rem; height: 1.6rem; border-radius: 50%; }
+.wyear { display: grid; grid-template-columns: repeat(6, 1fr); gap: .45rem .3rem; }
+.wyear .mo { display: flex; flex-direction: column; align-items: center; gap: .1rem; font-size: .68rem; color: var(--muted); }
+.wyear .mo .dot-d { width: 1.4rem; height: 1.4rem; border-radius: 50%; }
+.wlegend { display: flex; gap: .7rem; flex-wrap: wrap; font-size: .74rem; color: var(--muted); padding-top: .6rem; }
+.wlegend .sw { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-inline-end: .25rem; vertical-align: middle; background: var(--bg-tint); box-shadow: inset 0 0 0 1px var(--line-2); }
+.wlegend .sw.ok { background: var(--green); box-shadow: none; }
+.wlegend .sw.miss { background: var(--coral); box-shadow: none; }
+.wlegend .sw.today { background: #fff; box-shadow: inset 0 0 0 2px var(--sky); }
+.wlegend .sw.part { background: var(--green-soft); box-shadow: inset 0 0 0 2px var(--green); }
+
+/* ---------- جملة الترحيب: بتتعدل بالضغط عليها ---------- */
+.greet-wrap { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+.greet-btn {
+  background: none; border: 0; margin: 0; padding: 0; font: inherit; font-size: 1.1rem; font-weight: 700;
+  color: #fff; text-align: start; cursor: pointer;
+  text-decoration: underline dotted; text-decoration-thickness: 1px; text-underline-offset: 4px;
+  text-decoration-color: rgba(255, 255, 255, .55);
+}
+.greet-edit { display: flex; flex-direction: column; gap: .35rem; }
+input.greet-input {
+  width: 100%; font: inherit; font-size: 1.1rem; font-weight: 700; color: #fff;
+  background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .5);
+  border-radius: 10px; padding: .3rem .55rem;
+}
+.greet-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+.card.hero .btn.small.ghost { color: #fff; border-color: rgba(255, 255, 255, .55); background: rgba(255, 255, 255, .12); }
+
+/* ---------- شريحة «تاريخ…» في الإضافة السريعة ---------- */
+.chip.date-chip { position: relative; overflow: hidden; display: inline-flex; align-items: center; }
+.chip.date-chip input.qa-date {
+  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0;
+  border: 0; padding: 0; margin: 0; cursor: pointer;
+}
+
+/* يوم في سجل الورد بيتداس عشان يتعدّل */
+.dot-btn { border: 0; background: none; padding: 0; margin: 0; display: inline-flex; border-radius: 50%; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.dot-btn:active { transform: scale(.94); }
+.dots-row .dot-btn { flex: none; }
+.wgrid .dot-btn { width: 1.6rem; height: 1.6rem; }

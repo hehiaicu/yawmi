@@ -24,7 +24,7 @@ function recurText(r) {
   return `كل ${arNum(r.interval)} ${{ daily: 'أيام', weekly: 'أسابيع', monthly: 'شهور' }[r.freq]}`;
 }
 
-const state = { cat: 'all', showDone: false, quickDue: 'none', quickRemind: { times: null, every: null } };
+const state = { cat: 'all', showDone: false, quickDue: 'none', quickDate: null, quickRemind: { times: null, every: null } };
 
 export function mountTasks(root) {
   const listBox = el('div', { class: 'task-list' });
@@ -43,12 +43,29 @@ export function mountTasks(root) {
 
   const dueChips = el('div', { class: 'chips small', role: 'radiogroup', 'aria-label': 'ميعاد المهمة الجديدة' });
   const dueOpts = [['none', 'بدون تاريخ'], ['today', 'النهارده'], ['tomorrow', 'بكرة']];
+  // الشريحة الرابعة: أي تاريخ بعد كده. الخانة نفسها شفافة فوق الشريحة، فدوس عليها
+  // بيفتح منتقي التاريخ بتاع النظام (من غير مكتبة ولا نافذة زيادة).
+  const dateInput = el('input', { type: 'date', class: 'qa-date', 'aria-label': 'تاريخ المهمة', min: today() });
+  dateInput.addEventListener('focus', () => { dateInput.min = today(); });
+  dateInput.addEventListener('change', () => {
+    const v = dateInput.value || '';
+    if (!v) { state.quickDue = 'none'; state.quickDate = null; }
+    else { state.quickDate = v; state.quickDue = 'date'; }
+    drawDue();
+  });
   const drawDue = () => {
-    dueChips.replaceChildren(...dueOpts.map(([v, l]) => el('button', {
-      type: 'button', class: 'chip' + (state.quickDue === v ? ' on' : ''), role: 'radio',
-      'aria-checked': state.quickDue === v ? 'true' : 'false', text: l,
-      onclick: () => { state.quickDue = v; drawDue(); },
-    })));
+    const dateTxt = state.quickDue === 'date' && state.quickDate ? dayLabel(state.quickDate) : 'تاريخ…';
+    dueChips.replaceChildren(
+      ...dueOpts.map(([v, l]) => el('button', {
+        type: 'button', class: 'chip' + (state.quickDue === v ? ' on' : ''), role: 'radio',
+        'aria-checked': state.quickDue === v ? 'true' : 'false', text: l,
+        onclick: () => { state.quickDue = v; drawDue(); },
+      })),
+      el('label', {
+        class: 'chip date-chip' + (state.quickDue === 'date' ? ' on' : ''),
+        role: 'radio', 'aria-checked': state.quickDue === 'date' ? 'true' : 'false',
+        title: 'اختار تاريخ المهمة',
+      }, el('span', { text: dateTxt }), dateInput));
   };
   drawDue();
 
@@ -59,7 +76,7 @@ export function mountTasks(root) {
   remindRow.addEventListener('click', () => openRemindSheet({
     times: state.quickRemind.times,
     every: state.quickRemind.every,
-    due: state.quickDue,
+    due: state.quickDue === 'date' ? (state.quickDate || 'today') : state.quickDue,
     onSave: (v) => {
       state.quickRemind = v;
       if (v.times && state.quickDue === 'none') { state.quickDue = 'today'; drawDue(); }
@@ -77,7 +94,10 @@ export function mountTasks(root) {
     e.preventDefault();
     const title = input.value.trim();
     if (!title) { input.focus(); return; }
-    const due = state.quickDue === 'today' ? today() : state.quickDue === 'tomorrow' ? addDays(today(), 1) : null;
+    const due = state.quickDue === 'today' ? today()
+      : state.quickDue === 'tomorrow' ? addDays(today(), 1)
+        : state.quickDue === 'date' ? (state.quickDate || null)
+          : null;
     await tasks.addTask({
       title, due_date: due, category_id: state.cat !== 'all' ? state.cat : null,
       remind_times: state.quickRemind.times, remind_every_min: state.quickRemind.every,

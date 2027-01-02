@@ -1,7 +1,7 @@
 // js/views/common.js
 // قطع واجهة مشتركة بين الشاشات (عنوان كارت، شريط تقدم، حالة فاضية، خانة رقم).
 
-import { el, arNum } from '../util.js';
+import { el, arNum, parseYMD } from '../util.js';
 import * as worship from '../worship.js';
 import { openSheet, sheetHeader, toast, errMsg, busy } from '../ui.js';
 
@@ -86,4 +86,32 @@ export function openPrayerSheet(kind, day, onDone) {
       el('div', { class: 'row wrap' }, mk('missed', 'فاتت', 'ghost')),
       el('div', { class: 'row wrap' }, clear));
   });
+}
+
+// ---------- نقط الحالة ----------
+// حرف اليوم في الأسبوع (الأسبوع عندنا بيبدأ السبت)
+export const DAY_LETTER = ['ح', 'ن', 'ث', 'ر', 'خ', 'ج', 'س'];
+export function dayLetter(ymd) {
+  const p = parseYMD(ymd);
+  if (!p) return '';
+  return DAY_LETTER[new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay()] || '';
+}
+
+// صف نقط: عنصر لكل يوم، لونه بيقول حالته من غير ما يفتح حاجة
+export function dotsRow(items, { big = false, label = '', onPick = null } = {}) {
+  const kids = items.map((x) => {
+    const dot = el('span', { class: 'dot-d ' + (x.state || 'none'), title: x.title || '', 'aria-hidden': 'true' });
+    // الأيام اللي لسه ما جاتش مش بتتفتح للتعديل
+    if (!onPick || x.state === 'future' || x.state === 'later') return dot;
+    const b = el('button', { type: 'button', class: 'dot-btn', title: x.title || '', 'aria-label': x.aria || x.title || '' }, dot);
+    b.addEventListener('click', () => onPick(x));
+    return b;
+  });
+  return el('div', { class: 'dots-row' + (big ? ' big' : ''), role: 'group', 'aria-label': label }, ...kids);
+}
+
+// حروف الأيام فوق صف النقط (نفس ترتيب النقط)
+export function weekLetters(items, { big = false } = {}) {
+  return el('div', { class: 'dots-week' + (big ? ' big' : ''), 'aria-hidden': 'true' },
+    ...items.map((x) => el('span', { text: x.letter || '' })));
 }
